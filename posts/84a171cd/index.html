@@ -1,0 +1,600 @@
+<!DOCTYPE html>
+<html lang="zh" dir="ltr">
+    <head><meta charset='utf-8'>
+<meta name='viewport' content='width=device-width, initial-scale=1'><meta name='description' content="换构建系统时漏掉向量表偏移宏，App 启动时把 VTOR 写回 0x08000000，定时器中断落进 bootloader 默认死循环，设备反复重启；改用链接符号赋值后恢复。">
+<title>丢了向量表偏移：中断一开就卡死</title>
+
+
+<link rel="canonical" href="https://blog.5772447.xyz/posts/84a171cd/">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Lato:wght@300;400;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lato:wght@300;400;700&display=swap">
+
+
+<link rel="stylesheet" href="/scss/style.min.59c5eb617b2b83358d0baf163162325d5249a2be44239b430beb29a87c1ddbe4.css"><meta property='og:title' content="丢了向量表偏移：中断一开就卡死">
+<meta property='og:description' content="换构建系统时漏掉向量表偏移宏，App 启动时把 VTOR 写回 0x08000000，定时器中断落进 bootloader 默认死循环，设备反复重启；改用链接符号赋值后恢复。">
+<meta property='og:url' content='https://blog.5772447.xyz/posts/84a171cd/'>
+<meta property='og:site_name' content='Zero Day Notes'>
+<meta property='og:type' content='article'><meta property='article:section' content='Post' /><meta property='article:tag' content='VTOR' /><meta property='article:tag' content='向量表重定位' /><meta property='article:tag' content='Bootloader' /><meta property='article:tag' content='STM32' /><meta property='article:tag' content='Default_Handler' /><meta property='article:published_time' content='2026-11-29T09:00:00&#43;08:00'/><meta property='article:modified_time' content='2026-11-29T09:00:00&#43;08:00'/>
+<meta name="twitter:title" content="丢了向量表偏移：中断一开就卡死">
+<meta name="twitter:description" content="换构建系统时漏掉向量表偏移宏，App 启动时把 VTOR 写回 0x08000000，定时器中断落进 bootloader 默认死循环，设备反复重启；改用链接符号赋值后恢复。">
+    <link rel="shortcut icon" href="/img/favicon.png" />
+
+    </head>
+    <body class="
+    article-page
+    ">
+    <script>
+        (function() {
+            const colorSchemeKey = 'StackColorScheme';
+            if(!localStorage.getItem(colorSchemeKey)){
+                localStorage.setItem(colorSchemeKey, "auto");
+            }
+        })();
+    </script><script>
+    (function() {
+        const colorSchemeKey = 'StackColorScheme';
+        const colorSchemeItem = localStorage.getItem(colorSchemeKey);
+        const supportDarkMode = window.matchMedia('(prefers-color-scheme: dark)').matches === true;
+
+        if (colorSchemeItem == 'dark' || colorSchemeItem === 'auto' && supportDarkMode) {
+            
+
+            document.documentElement.dataset.scheme = 'dark';
+        } else {
+            document.documentElement.dataset.scheme = 'light';
+        }
+    })();
+</script>
+<div class="container main-container flex on-phone--column extended"><aside class="sidebar left-sidebar sticky ">
+    <button class="hamburger hamburger--spin" type="button" id="toggle-menu" aria-label="切换菜单">
+        <span class="hamburger-box">
+            <span class="hamburger-inner"></span>
+        </span>
+    </button>
+
+    <header>
+        <figure class="site-avatar">
+                <a href="/">
+                    <img src="/img/avatar.jpg" 
+                        width="300"
+                        height="300"
+                        class="site-logo"
+                        loading="lazy"
+                        alt="Avatar">
+                </a>
+                
+                    <span class="emoji">🛠️</span>
+                
+            </figure>
+        
+        
+        <div class="site-meta">
+            <h1 class="site-name"><a href="/">Zero Day Notes</a></h1>
+            <h2 class="site-description">IT 运维实战笔记</h2>
+        </div>
+    </header><ol class="menu-social">
+            
+                <li>
+                    <a 
+                        href='https://github.com/Maskbugzero'
+                        
+                        title="GitHub"
+                        rel="me"
+                    >
+                        
+                        
+                            <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-brand-github" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <path stroke="none" d="M0 0h24v24H0z" fill="none"/>
+  <path d="M9 19c-4.3 1.4 -4.3 -2.5 -6 -3m12 5v-3.5c0 -1 .1 -1.4 -.5 -2c2.8 -.3 5.5 -1.4 5.5 -6a4.6 4.6 0 0 0 -1.3 -3.2a4.2 4.2 0 0 0 -.1 -3.2s-1.1 -.3 -3.5 1.3a12.3 12.3 0 0 0 -6.2 0c-2.4 -1.6 -3.5 -1.3 -3.5 -1.3a4.2 4.2 0 0 0 -.1 3.2a4.6 4.6 0 0 0 -1.3 3.2c0 4.6 2.7 5.7 5.5 6c-.6 .6 -.6 1.2 -.5 2v3.5" />
+</svg>
+
+
+
+                        
+                    </a>
+                </li>
+            
+        </ol><ol class="menu" id="main-menu">
+        
+        
+        
+        <li >
+            <a href='/page/archives/' >
+                
+                    <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-archive" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <path stroke="none" d="M0 0h24v24H0z"/>
+  <rect x="3" y="4" width="18" height="4" rx="2" />
+  <path d="M5 8v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2v-10" />
+  <line x1="10" y1="12" x2="14" y2="12" />
+</svg>
+
+
+
+                
+                <span>归档</span>
+            </a>
+        </li>
+        
+        
+        <li >
+            <a href='/tags' >
+                
+                    <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-tag" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <path stroke="none" d="M0 0h24v24H0z"/>
+  <path d="M11 3L20 12a1.5 1.5 0 0 1 0 2L14 20a1.5 1.5 0 0 1 -2 0L3 11v-4a4 4 0 0 1 4 -4h4" />
+  <circle cx="9" cy="9" r="2" />
+</svg>
+
+
+
+                
+                <span>标签</span>
+            </a>
+        </li>
+        
+        
+        <li >
+            <a href='/categories' >
+                
+                    <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-hash" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <path stroke="none" d="M0 0h24v24H0z"/>
+  <line x1="5" y1="9" x2="19" y2="9" />
+  <line x1="5" y1="15" x2="19" y2="15" />
+  <line x1="11" y1="4" x2="7" y2="20" />
+  <line x1="17" y1="4" x2="13" y2="20" />
+</svg>
+
+
+
+                
+                <span>分类</span>
+            </a>
+        </li>
+        
+        
+        <li >
+            <a href='/about' >
+                
+                    <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-user" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <path stroke="none" d="M0 0h24v24H0z"/>
+  <circle cx="12" cy="7" r="4" />
+  <path d="M6 21v-2a4 4 0 0 1 4 -4h4a4 4 0 0 1 4 4v2" />
+</svg>
+
+
+
+                
+                <span>关于</span>
+            </a>
+        </li>
+        
+        <li class="menu-bottom-section">
+            <ol class="menu">
+
+                
+                    <li id="dark-mode-toggle">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-toggle-left" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <path stroke="none" d="M0 0h24v24H0z"/>
+  <circle cx="8" cy="12" r="2" />
+  <rect x="2" y="6" width="20" height="12" rx="6" />
+</svg>
+
+
+
+                        <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-toggle-right" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <path stroke="none" d="M0 0h24v24H0z"/>
+  <circle cx="16" cy="12" r="2" />
+  <rect x="2" y="6" width="20" height="12" rx="6" />
+</svg>
+
+
+
+                        <span>暗色模式</span>
+                    </li>
+                
+            </ol>
+        </li>
+    </ol>
+</aside>
+
+    <aside class="sidebar right-sidebar sticky">
+        
+            
+                
+    <section class="widget archives">
+        <div class="widget-icon">
+            <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-hash" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <path stroke="none" d="M0 0h24v24H0z"/>
+  <line x1="5" y1="9" x2="19" y2="9" />
+  <line x1="5" y1="15" x2="19" y2="15" />
+  <line x1="11" y1="4" x2="7" y2="20" />
+  <line x1="17" y1="4" x2="13" y2="20" />
+</svg>
+
+
+
+        </div>
+        <h2 class="widget-title section-title">目录</h2>
+        
+        <div class="widget--toc">
+            <nav class="toc-nav" id="TableOfContents">
+                
+  <ul>
+    <li><a href="#问题背景">问题背景</a></li>
+    <li><a href="#故障现象">故障现象</a></li>
+    <li><a href="#排查过程">排查过程</a></li>
+    <li><a href="#解决方案">解决方案</a></li>
+    <li><a href="#根因分析">根因分析</a></li>
+    <li><a href="#预防措施">预防措施</a></li>
+    <li><a href="#总结">总结</a></li>
+    <li><a href="#延伸阅读">延伸阅读</a></li>
+  </ul>
+
+            </nav>
+        </div>
+    </section>
+
+            
+        
+    </aside>
+
+
+            <main class="main full-width">
+    <article class="main-article">
+    <header class="article-header">
+
+    <div class="article-details">
+    
+    <header class="article-category">
+        
+            
+            
+            
+            <a href="/categories/%E5%B5%8C%E5%85%A5%E5%BC%8F/" style="background-color: hsl(156, 60%, 84%); color: hsl(156, 60%, 15%);">
+                嵌入式
+            </a>
+        
+    </header>
+    
+
+    <div class="article-title-wrapper">
+        <h2 class="article-title">
+            <a href="/posts/84a171cd/">丢了向量表偏移：中断一开就卡死</a>
+        </h2>
+    
+        
+        <h3 class="article-subtitle">
+            换构建系统时漏掉向量表偏移宏，App 启动时把 VTOR 写回 0x08000000，定时器中断落进 bootloader 默认死循环，设备反复重启；改用链接符号赋值后恢复。
+        </h3>
+        
+    </div>
+
+    
+    
+    
+    
+    
+    
+    
+    <footer class="article-meta">
+        
+            <div class="inline-meta">
+                
+                    <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-calendar-time" width="56" height="56" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <path stroke="none" d="M0 0h24v24H0z"/>
+  <path d="M11.795 21h-6.795a2 2 0 0 1 -2 -2v-12a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v4" />
+  <circle cx="18" cy="18" r="4" />
+  <path d="M15 3v4" />
+  <path d="M7 3v4" />
+  <path d="M3 11h16" />
+  <path d="M18 16.496v1.504l1 1" />
+</svg>
+                    <time class="article-time--published" datetime='2026-11-29T09:00:00&#43;08:00'>2026年11月29日星期日</time>
+                
+
+                
+                    <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-clock" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <path stroke="none" d="M0 0h24v24H0z"/>
+  <circle cx="12" cy="12" r="9" />
+  <polyline points="12 7 12 12 15 15" />
+</svg>
+
+
+
+                    <time class="article-time--reading">
+                        阅读时长: 5 分钟
+                    </time>
+                
+            </div>
+        
+
+        
+
+        
+    </footer>
+    
+</div>
+
+</header>
+
+    
+    <aside class="article-toc">
+        <details>
+            <summary>
+                <div class="article-toc-title">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="icon icon-tabler icons-tabler-outline icon-tabler-chevron-right"><path stroke="none" d="M0 0h24v24H0z" fill="none"/><path d="M9 6l6 6l-6 6" /></svg>
+                    <span>目录</span>
+                </div>
+            </summary>
+            <nav class="toc-nav">
+                
+  <ul>
+    <li><a href="#问题背景">问题背景</a></li>
+    <li><a href="#故障现象">故障现象</a></li>
+    <li><a href="#排查过程">排查过程</a></li>
+    <li><a href="#解决方案">解决方案</a></li>
+    <li><a href="#根因分析">根因分析</a></li>
+    <li><a href="#预防措施">预防措施</a></li>
+    <li><a href="#总结">总结</a></li>
+    <li><a href="#延伸阅读">延伸阅读</a></li>
+  </ul>
+
+            </nav>
+        </details>
+    </aside>
+    
+
+    <section class="article-content">
+    
+    
+    <h2 id="问题背景"><a href="#%e9%97%ae%e9%a2%98%e8%83%8c%e6%99%af" class="header-anchor"></a>问题背景
+</h2><p>一台基于 STM32F407 的采集控制器，内部 Flash 分成两段使用：bootloader 占 <code>0x08000000</code> 起的 32KB，应用固件从 <code>0x08008000</code> 开始。bootloader 负责串口升级、固件校验和跳转，校验通过后设置栈指针和向量表，再跳到应用的复位入口。</p>
+<p>这套双段布局用了三年，一直是 Keil MDK 工程：链接地址写在 target 配置里，向量表偏移写在工程宏 <code>VECT_TAB_OFFSET=0x8000</code> 里，虽然分散，但配好之后就没人动过。</p>
+<p>今年团队把构建统一迁到 CMake + arm-none-eabi-gcc + Ninja，由 CI 出包。迁移时对着链接脚本把 Flash 起始地址改成了 <code>0x08008000</code>，编译零告警，烧录正常，代码评审也过了。没人想到还要再看一眼向量表——毕竟链接地址对了，程序不就应该跑在正确的位置上吗？</p>
+<h2 id="故障现象"><a href="#%e6%95%85%e9%9a%9c%e7%8e%b0%e8%b1%a1" class="header-anchor"></a>故障现象
+</h2><p>新构建的固件烧进设备，串口只打出两行启动日志：版本号、时钟配置完成。第三行「外设初始化开始」再也没有出现。</p>
+<p>生产板上大约两秒后看门狗复位，日志从头再来一遍，无限循环。换成关闭 IWDG 的调试版，设备不再重启，但同样停在第二行之后，主循环里的心跳日志一条都没有，像被按了暂停。</p>
+<p>对照实验很明确：同一块板子、同一个 bootloader、同一根下载线，烧旧 Keil 工程出的包一切正常，烧新 CMake 包必死。硬件没换、烧录器没换、bootloader 没动，问题被锁在新固件里。</p>
+<h2 id="排查过程"><a href="#%e6%8e%92%e6%9f%a5%e8%bf%87%e7%a8%8b" class="header-anchor"></a>排查过程
+</h2><p>第一步排除烧录与 Flash 内容。读回整片 Flash 比对 CRC，与构建产物一致；反汇编入口，复位向量确实指向应用的 <code>Reset_Handler</code>，栈顶值也在 RAM 范围内。烧录链路没有问题。</p>
+<p>第二步挂调试器暂停。PC 停在 <code>startup_stm32f4xx.s</code> 里的 <code>Default_Handler</code>，就是一句原地跳转的 <code>b .</code>。调用栈显示它不是被某个函数 call 进来的，而是从异常入口进来的——说明有中断或异常发生了，但 CPU 取到的处理函数地址是「默认死循环」。</p>
+<p>第三步查向量表基址。读 <code>SCB-&gt;VTOR</code>（地址 <code>0xE000ED08</code>），值是 <code>0x08000000</code>；而应用 map 文件里 <code>__Vectors</code> 明明链接在 <code>0x08008000</code>。向量表基址指向了 bootloader 的表，应用自己的表根本没被用上。</p>
+<p>第四步回头看 bootloader。它的跳转代码是标准写法：关中断、设 MSP、<code>SCB-&gt;VTOR = APP_ADDR</code>、开中断、跳复位入口，顺序没毛病，跳转前 VTOR 确实被设成了 <code>0x08008000</code>。</p>
+<p>第五步找「谁又改回去了」。在应用的 <code>SystemInit</code> 里下断点单步，发现它执行了 <code>SCB-&gt;VTOR = FLASH_BASE | VECT_TAB_OFFSET</code>，而新工程里 <code>VECT_TAB_OFFSET</code> 没有定义，预处理后展开为 0——等于把 bootloader 刚设好的值覆盖回 <code>0x08000000</code>。三套构建方式的对照如下：</p>
+<div class="table-wrapper"><table>
+  <thead>
+      <tr>
+          <th>构建方式</th>
+          <th>偏移来源</th>
+          <th>运行时 VTOR</th>
+          <th>现象</th>
+      </tr>
+  </thead>
+  <tbody>
+      <tr>
+          <td>Keil 工程</td>
+          <td>工程宏 <code>VECT_TAB_OFFSET=0x8000</code></td>
+          <td><code>0x08008000</code></td>
+          <td>正常</td>
+      </tr>
+      <tr>
+          <td>CMake 迁移版</td>
+          <td>宏未定义，默认 0</td>
+          <td><code>0x08000000</code></td>
+          <td>首个定时器中断卡死</td>
+      </tr>
+      <tr>
+          <td>CMake 修正版</td>
+          <td><code>-DVECT_TAB_OFFSET=0x8000</code></td>
+          <td><code>0x08008000</code></td>
+          <td>正常</td>
+      </tr>
+  </tbody>
+</table></div>
+<p>第六步验证因果。在调试器里手动把 VTOR 改回 <code>0x08008000</code> 再继续运行，定时器中断正常进入，心跳日志开始输出，系统完整跑通；把偏移宏加回构建参数重新编译，问题同样消失。因果闭环。</p>
+<p>还有一个细节解释了为什么现象这么「半死不活」：bootloader 自己也用 HAL，SysTick 槽位指向有效的 <code>HAL_IncTick</code>，所以应用的 <code>HAL_Delay</code> 还能走、前两行日志能打出来。只有应用新启用的 TIM2 中断，在 bootloader 的表里是未使用的默认槽位，一开就掉进死循环。</p>
+<h2 id="解决方案"><a href="#%e8%a7%a3%e5%86%b3%e6%96%b9%e6%a1%88" class="header-anchor"></a>解决方案
+</h2><ol>
+<li><strong>补回构建参数</strong>：CMake 里加 <code>target_compile_definitions(app PRIVATE VECT_TAB_OFFSET=0x8000)</code>，并确认链接脚本中 FLASH 的 ORIGIN 是 <code>0x08008000</code>，两者必须同时正确。</li>
+<li><strong>改掉双事实源</strong>：不再依赖手写常量，在应用启动早期（<code>SystemInit</code> 之后、开任何中断之前）直接用链接符号赋值：<code>extern uint32_t __Vectors[]; SCB-&gt;VTOR = (uint32_t)__Vectors;</code>。向量表在哪由链接脚本唯一决定，编译宏少配也不会错位。</li>
+<li><strong>固化跳转序列</strong>：把 bootloader 的跳转封装成一个函数并加注释——关中断、设 MSP、设 VTOR、<code>__DSB()</code>/<code>__ISB()</code> 同步、开中断、跳复位入口，避免后续维护者漏步骤或调换顺序。</li>
+<li><strong>启动自检</strong>：设置 VTOR 后立即读回，与 <code>(uint32_t)__Vectors</code> 比对，不一致就点故障灯并停在安全状态，不要带着错位的向量表继续跑。</li>
+<li><strong>验证</strong>：修正后的包在 20 台设备上连续运行 72 小时，定时器、串口空闲中断、ADC 转换完成中断全部正常；再完整走一遍 bootloader 串口升级流程；复位测试 500 次无异常。</li>
+</ol>
+<h2 id="根因分析"><a href="#%e6%a0%b9%e5%9b%a0%e5%88%86%e6%9e%90" class="header-anchor"></a>根因分析
+</h2><p>Cortex-M 的异常入口地址由 <code>VTOR + 4 × 异常号</code> 决定。VTOR 是运行时寄存器，不是链接期常量，谁的代码最后写它，谁就说了算。这次的事故链是：bootloader 按约定把 VTOR 设到应用区，应用自己的 <code>SystemInit</code> 又用一个默认成 0 的宏把它覆盖回 bootloader 区。跳转逻辑完全正确，错在应用「自己把自己搬走了」。</p>
+<p>更深一层是两套事实源：bootloader 里的 <code>APP_ADDR</code> 常量和应用里的 <code>VECT_TAB_OFFSET</code> 宏，靠人工保持一致。Keil 时代两者恰好都是 <code>0x8000</code>，迁移构建系统时只核对了链接地址，没人核对编译宏，漂移就发生了。</p>
+<p>这个问题难发现，是因为它不影响「看起来正常」的部分：主函数能跑、串口能打、<code>HAL_Delay</code> 能等，编译链接零警告——宏未定义在预处理器里是合法展开，不会报错。它只在第一个真正属于应用的外设中断到来时，用死机说话。</p>
+<h2 id="预防措施"><a href="#%e9%a2%84%e9%98%b2%e6%8e%aa%e6%96%bd" class="header-anchor"></a>预防措施
+</h2><ul>
+<li><strong>内存布局单一事实源</strong>：链接脚本定义分区，向量表地址从链接符号取，禁止在多个工程里手抄同一个地址常量。</li>
+<li><strong>构建期门禁</strong>：CI 用 <code>arm-none-eabi-nm</code> 查 <code>__Vectors</code> 的地址，必须等于应用基址，不等就让流水线失败，而不是等设备死机。</li>
+<li><strong>启动自检常态化</strong>：开中断前校验 VTOR 并打印实际值，异常时进入可诊断的安全状态。</li>
+<li><strong>构建系统迁移清单</strong>：链接地址、向量表偏移、启动文件、中断优先级分组、时钟配置逐项对照验收，不能以「能编译、能烧录」作为迁移完成的标志。</li>
+<li><strong>出包冒烟要触发中断</strong>：至少验证一个非 SysTick 中断（定时器、串口空闲中断都可以），只测串口打印覆盖不到向量表问题。</li>
+<li><strong>黄金包对照</strong>：保留旧工具链的稳定产物，新构建与它对比反汇编中向量表的前 16 个字节，差异必须能解释。</li>
+</ul>
+<h2 id="总结"><a href="#%e6%80%bb%e7%bb%93" class="header-anchor"></a>总结
+</h2><p>向量表偏移是一个「看不见的地址」：编译不报错，启动不报错，烧录不报错，只在第一个中断到来时用死机告诉你。它也不会出现在 bootloader 的代码评审里，因为覆盖发生在应用侧。</p>
+<p>换构建系统时，最危险的不是编译不过，而是编译过了、行为却变了。把地址这类关键常量收敛到一个事实源，再用构建门禁和启动自检兜住，才不会在下一次迁移里重演。</p>
+<h2 id="延伸阅读"><a href="#%e5%bb%b6%e4%bc%b8%e9%98%85%e8%af%bb" class="header-anchor"></a>延伸阅读
+</h2><ul>
+<li><a class="link" href="/posts/3e0783d8/" >任务栈溢出致随机死机：HardFault 现场取证</a></li>
+<li><a class="link" href="/posts/b49479a3/" >读回全是 0xFF：SPI 模式配反了</a></li>
+<li><a class="link" href="/posts/f1e2bed0/" >二值信号量当锁：高优先级任务为何被饿死？</a></li>
+</ul>
+
+</section>
+
+
+    <footer class="article-meta article-footer">
+    
+    <section class="article-tags">
+        
+            <a href="/tags/vtor/">VTOR</a>
+        
+            <a href="/tags/%E5%90%91%E9%87%8F%E8%A1%A8%E9%87%8D%E5%AE%9A%E4%BD%8D/">向量表重定位</a>
+        
+            <a href="/tags/bootloader/">Bootloader</a>
+        
+            <a href="/tags/stm32/">STM32</a>
+        
+            <a href="/tags/default_handler/">Default_Handler</a>
+        
+    </section>
+
+
+    </footer>
+
+
+    
+</article>
+
+    
+
+    
+
+
+
+
+<aside>
+    <h2 class="section-title">相关文章</h2>
+    <div class="subsection-list">
+        <div class="article-list--tile">
+            
+                
+<article class="">
+    <a href="/posts/b49479a3/">
+        
+
+        <div class="article-details">
+            <h2 class="article-title">读回全是 0xFF：SPI 模式配反了</h2>
+        </div>
+    </a>
+</article>
+            
+                
+<article class="">
+    <a href="/posts/3e0783d8/">
+        
+
+        <div class="article-details">
+            <h2 class="article-title">任务栈溢出致随机死机：HardFault 现场取证</h2>
+        </div>
+    </a>
+</article>
+            
+                
+<article class="">
+    <a href="/posts/c4f182e1/">
+        
+
+        <div class="article-details">
+            <h2 class="article-title">基于STM32的家庭气象站</h2>
+        </div>
+    </a>
+</article>
+            
+                
+<article class="">
+    <a href="/posts/f691db9d/">
+        
+
+        <div class="article-details">
+            <h2 class="article-title">基于STM32的空气质量检测仪</h2>
+        </div>
+    </a>
+</article>
+            
+        </div>
+    </div>
+</aside>
+
+
+     
+    
+        
+
+        <div class="disqus-container">
+    
+</div>
+
+<style>
+    .disqus-container {
+        background-color: var(--card-background);
+        border-radius: var(--card-border-radius);
+        box-shadow: var(--shadow-l1);
+        padding: var(--card-padding);
+    }
+</style>
+
+<script>
+    window.addEventListener('onColorSchemeChange', (e) => {
+        if (typeof DISQUS == 'object') {
+            DISQUS.reset({
+                reload: true
+            });
+        }
+    })
+</script>
+
+    
+
+    <footer class="site-footer">
+    <section class="copyright">
+        &copy; 
+        
+            2020 - 
+        
+        2026 Zero Day Notes
+    </section>
+    
+    <section class="powerby">
+        使用 <a href="https://gohugo.io/" target="_blank" rel="noopener">Hugo</a> 构建 <br />
+        主题 <b><a href="https://github.com/CaiJimmy/hugo-theme-stack" target="_blank" rel="noopener" data-version="4.0.3">Stack</a></b> 由 <a href="https://jimmycai.com" target="_blank" rel="noopener">Jimmy</a> 设计
+    </section>
+</footer>
+
+
+    
+
+
+
+<script type="module">
+    import gallery from '\/ts\/gallery.js';
+
+    const articleContent = document.querySelector('.article-content');
+    const shouldLoad = articleContent && (articleContent.querySelectorAll('figure').length > 0 || articleContent.querySelectorAll('img.gallery-image').length > 0);
+    
+    if (shouldLoad) {
+        gallery(articleContent);
+
+        const PhotoSwipeLightbox = (await import("https:\/\/cdn.jsdelivr.net\/npm\/photoswipe@5.4.4\/dist\/photoswipe-lightbox.esm.min.js")).default;
+        const styleHref = "https:\/\/cdn.jsdelivr.net\/npm\/photoswipe@5.4.4\/dist\/photoswipe.css";
+
+        const styleTag = document.createElement('link');
+        styleTag.rel = 'stylesheet';
+        styleTag.href = styleHref;
+        document.head.appendChild(styleTag);
+
+        const lightbox = new PhotoSwipeLightbox({
+            gallerySelector: '.article-content',
+            childSelector: 'figure a.image-link',
+            pswpModule: () => import("https:\/\/cdn.jsdelivr.net\/npm\/photoswipe@5.4.4\/dist\/photoswipe.esm.min.js")
+        });
+        lightbox.init();
+    }
+</script>
+
+    
+
+            </main>
+        </div>
+        
+<script type="text/javascript" src="/ts/main.f856840516f7c2ad1769a8f5937e3d08d6cb386e2cd2dd025ae696e0ff207958.js" defer></script>
+
+
+    </body>
+</html>

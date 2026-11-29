@@ -2,10 +2,40 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
   xmlns:xhtml="http://www.w3.org/1999/xhtml">
   <url>
-    <loc>https://blog.5772447.xyz/tags/gunicorn/</loc>
-    <lastmod>2026-11-28T09:00:00+08:00</lastmod>
+    <loc>https://blog.5772447.xyz/tags/bootloader/</loc>
+    <lastmod>2026-11-29T09:00:00+08:00</lastmod>
+  </url><url>
+    <loc>https://blog.5772447.xyz/tags/default_handler/</loc>
+    <lastmod>2026-11-29T09:00:00+08:00</lastmod>
   </url><url>
     <loc>https://blog.5772447.xyz/post/</loc>
+    <lastmod>2026-11-29T09:00:00+08:00</lastmod>
+  </url><url>
+    <loc>https://blog.5772447.xyz/tags/stm32/</loc>
+    <lastmod>2026-11-29T09:00:00+08:00</lastmod>
+  </url><url>
+    <loc>https://blog.5772447.xyz/tags/vtor/</loc>
+    <lastmod>2026-11-29T09:00:00+08:00</lastmod>
+  </url><url>
+    <loc>https://blog.5772447.xyz/</loc>
+    <lastmod>2026-11-29T09:00:00+08:00</lastmod>
+  </url><url>
+    <loc>https://blog.5772447.xyz/tags/</loc>
+    <lastmod>2026-11-29T09:00:00+08:00</lastmod>
+  </url><url>
+    <loc>https://blog.5772447.xyz/posts/84a171cd/</loc>
+    <lastmod>2026-11-29T09:00:00+08:00</lastmod>
+  </url><url>
+    <loc>https://blog.5772447.xyz/categories/</loc>
+    <lastmod>2026-11-29T09:00:00+08:00</lastmod>
+  </url><url>
+    <loc>https://blog.5772447.xyz/categories/%E5%B5%8C%E5%85%A5%E5%BC%8F/</loc>
+    <lastmod>2026-11-29T09:00:00+08:00</lastmod>
+  </url><url>
+    <loc>https://blog.5772447.xyz/tags/%E5%90%91%E9%87%8F%E8%A1%A8%E9%87%8D%E5%AE%9A%E4%BD%8D/</loc>
+    <lastmod>2026-11-29T09:00:00+08:00</lastmod>
+  </url><url>
+    <loc>https://blog.5772447.xyz/tags/gunicorn/</loc>
     <lastmod>2026-11-28T09:00:00+08:00</lastmod>
   </url><url>
     <loc>https://blog.5772447.xyz/categories/python/</loc>
@@ -17,19 +47,10 @@
     <loc>https://blog.5772447.xyz/tags/timedrotatingfilehandler/</loc>
     <lastmod>2026-11-28T09:00:00+08:00</lastmod>
   </url><url>
-    <loc>https://blog.5772447.xyz/</loc>
-    <lastmod>2026-11-28T09:00:00+08:00</lastmod>
-  </url><url>
-    <loc>https://blog.5772447.xyz/tags/</loc>
-    <lastmod>2026-11-28T09:00:00+08:00</lastmod>
-  </url><url>
     <loc>https://blog.5772447.xyz/tags/%E5%A4%9A%E8%BF%9B%E7%A8%8B/</loc>
     <lastmod>2026-11-28T09:00:00+08:00</lastmod>
   </url><url>
     <loc>https://blog.5772447.xyz/posts/057f070f/</loc>
-    <lastmod>2026-11-28T09:00:00+08:00</lastmod>
-  </url><url>
-    <loc>https://blog.5772447.xyz/categories/</loc>
     <lastmod>2026-11-28T09:00:00+08:00</lastmod>
   </url><url>
     <loc>https://blog.5772447.xyz/tags/%E6%97%A5%E5%BF%97%E8%BD%AE%E8%BD%AC/</loc>
@@ -164,9 +185,6 @@
     <loc>https://blog.5772447.xyz/tags/spi/</loc>
     <lastmod>2026-11-21T09:00:00+08:00</lastmod>
   </url><url>
-    <loc>https://blog.5772447.xyz/tags/stm32/</loc>
-    <lastmod>2026-11-21T09:00:00+08:00</lastmod>
-  </url><url>
     <loc>https://blog.5772447.xyz/tags/%E4%BC%A0%E6%84%9F%E5%99%A8/</loc>
     <lastmod>2026-11-21T09:00:00+08:00</lastmod>
   </url><url>
@@ -174,9 +192,6 @@
     <lastmod>2026-11-21T09:00:00+08:00</lastmod>
   </url><url>
     <loc>https://blog.5772447.xyz/tags/%E9%80%BB%E8%BE%91%E5%88%86%E6%9E%90%E4%BB%AA/</loc>
-    <lastmod>2026-11-21T09:00:00+08:00</lastmod>
-  </url><url>
-    <loc>https://blog.5772447.xyz/categories/%E5%B5%8C%E5%85%A5%E5%BC%8F/</loc>
     <lastmod>2026-11-21T09:00:00+08:00</lastmod>
   </url><url>
     <loc>https://blog.5772447.xyz/tags/getbulk/</loc>
