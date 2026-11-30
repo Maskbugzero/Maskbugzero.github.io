@@ -1,0 +1,617 @@
+<!DOCTYPE html>
+<html lang="zh" dir="ltr">
+    <head><meta charset='utf-8'>
+<meta name='viewport' content='width=device-width, initial-scale=1'><meta name='description' content="发版只推 latest 且显式配了 IfNotPresent，旧节点命中本地镜像缓存跳过拉取，同一 Deployment 新旧版本并存；改用不可变 tag 并加发布门禁后解决。">
+<title>镜像缓存没刷新：发版为何新旧版本并存？</title>
+
+
+<link rel="canonical" href="https://blog.5772447.xyz/posts/d0d95a7d/">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Lato:wght@300;400;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lato:wght@300;400;700&display=swap">
+
+
+<link rel="stylesheet" href="/scss/style.min.59c5eb617b2b83358d0baf163162325d5249a2be44239b430beb29a87c1ddbe4.css"><meta property='og:title' content="镜像缓存没刷新：发版为何新旧版本并存？">
+<meta property='og:description' content="发版只推 latest 且显式配了 IfNotPresent，旧节点命中本地镜像缓存跳过拉取，同一 Deployment 新旧版本并存；改用不可变 tag 并加发布门禁后解决。">
+<meta property='og:url' content='https://blog.5772447.xyz/posts/d0d95a7d/'>
+<meta property='og:site_name' content='Zero Day Notes'>
+<meta property='og:type' content='article'><meta property='article:section' content='Post' /><meta property='article:tag' content='imagePullPolicy' /><meta property='article:tag' content='latest 标签' /><meta property='article:tag' content='镜像摘要' /><meta property='article:tag' content='Kubernetes' /><meta property='article:tag' content='发布门禁' /><meta property='article:published_time' content='2026-11-30T09:00:00&#43;08:00'/><meta property='article:modified_time' content='2026-11-30T09:00:00&#43;08:00'/>
+<meta name="twitter:title" content="镜像缓存没刷新：发版为何新旧版本并存？">
+<meta name="twitter:description" content="发版只推 latest 且显式配了 IfNotPresent，旧节点命中本地镜像缓存跳过拉取，同一 Deployment 新旧版本并存；改用不可变 tag 并加发布门禁后解决。">
+    <link rel="shortcut icon" href="/img/favicon.png" />
+
+    </head>
+    <body class="
+    article-page
+    ">
+    <script>
+        (function() {
+            const colorSchemeKey = 'StackColorScheme';
+            if(!localStorage.getItem(colorSchemeKey)){
+                localStorage.setItem(colorSchemeKey, "auto");
+            }
+        })();
+    </script><script>
+    (function() {
+        const colorSchemeKey = 'StackColorScheme';
+        const colorSchemeItem = localStorage.getItem(colorSchemeKey);
+        const supportDarkMode = window.matchMedia('(prefers-color-scheme: dark)').matches === true;
+
+        if (colorSchemeItem == 'dark' || colorSchemeItem === 'auto' && supportDarkMode) {
+            
+
+            document.documentElement.dataset.scheme = 'dark';
+        } else {
+            document.documentElement.dataset.scheme = 'light';
+        }
+    })();
+</script>
+<div class="container main-container flex on-phone--column extended"><aside class="sidebar left-sidebar sticky ">
+    <button class="hamburger hamburger--spin" type="button" id="toggle-menu" aria-label="切换菜单">
+        <span class="hamburger-box">
+            <span class="hamburger-inner"></span>
+        </span>
+    </button>
+
+    <header>
+        <figure class="site-avatar">
+                <a href="/">
+                    <img src="/img/avatar.jpg" 
+                        width="300"
+                        height="300"
+                        class="site-logo"
+                        loading="lazy"
+                        alt="Avatar">
+                </a>
+                
+                    <span class="emoji">🛠️</span>
+                
+            </figure>
+        
+        
+        <div class="site-meta">
+            <h1 class="site-name"><a href="/">Zero Day Notes</a></h1>
+            <h2 class="site-description">IT 运维实战笔记</h2>
+        </div>
+    </header><ol class="menu-social">
+            
+                <li>
+                    <a 
+                        href='https://github.com/Maskbugzero'
+                        
+                        title="GitHub"
+                        rel="me"
+                    >
+                        
+                        
+                            <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-brand-github" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <path stroke="none" d="M0 0h24v24H0z" fill="none"/>
+  <path d="M9 19c-4.3 1.4 -4.3 -2.5 -6 -3m12 5v-3.5c0 -1 .1 -1.4 -.5 -2c2.8 -.3 5.5 -1.4 5.5 -6a4.6 4.6 0 0 0 -1.3 -3.2a4.2 4.2 0 0 0 -.1 -3.2s-1.1 -.3 -3.5 1.3a12.3 12.3 0 0 0 -6.2 0c-2.4 -1.6 -3.5 -1.3 -3.5 -1.3a4.2 4.2 0 0 0 -.1 3.2a4.6 4.6 0 0 0 -1.3 3.2c0 4.6 2.7 5.7 5.5 6c-.6 .6 -.6 1.2 -.5 2v3.5" />
+</svg>
+
+
+
+                        
+                    </a>
+                </li>
+            
+        </ol><ol class="menu" id="main-menu">
+        
+        
+        
+        <li >
+            <a href='/page/archives/' >
+                
+                    <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-archive" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <path stroke="none" d="M0 0h24v24H0z"/>
+  <rect x="3" y="4" width="18" height="4" rx="2" />
+  <path d="M5 8v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2v-10" />
+  <line x1="10" y1="12" x2="14" y2="12" />
+</svg>
+
+
+
+                
+                <span>归档</span>
+            </a>
+        </li>
+        
+        
+        <li >
+            <a href='/tags' >
+                
+                    <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-tag" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <path stroke="none" d="M0 0h24v24H0z"/>
+  <path d="M11 3L20 12a1.5 1.5 0 0 1 0 2L14 20a1.5 1.5 0 0 1 -2 0L3 11v-4a4 4 0 0 1 4 -4h4" />
+  <circle cx="9" cy="9" r="2" />
+</svg>
+
+
+
+                
+                <span>标签</span>
+            </a>
+        </li>
+        
+        
+        <li >
+            <a href='/categories' >
+                
+                    <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-hash" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <path stroke="none" d="M0 0h24v24H0z"/>
+  <line x1="5" y1="9" x2="19" y2="9" />
+  <line x1="5" y1="15" x2="19" y2="15" />
+  <line x1="11" y1="4" x2="7" y2="20" />
+  <line x1="17" y1="4" x2="13" y2="20" />
+</svg>
+
+
+
+                
+                <span>分类</span>
+            </a>
+        </li>
+        
+        
+        <li >
+            <a href='/about' >
+                
+                    <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-user" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <path stroke="none" d="M0 0h24v24H0z"/>
+  <circle cx="12" cy="7" r="4" />
+  <path d="M6 21v-2a4 4 0 0 1 4 -4h4a4 4 0 0 1 4 4v2" />
+</svg>
+
+
+
+                
+                <span>关于</span>
+            </a>
+        </li>
+        
+        <li class="menu-bottom-section">
+            <ol class="menu">
+
+                
+                    <li id="dark-mode-toggle">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-toggle-left" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <path stroke="none" d="M0 0h24v24H0z"/>
+  <circle cx="8" cy="12" r="2" />
+  <rect x="2" y="6" width="20" height="12" rx="6" />
+</svg>
+
+
+
+                        <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-toggle-right" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <path stroke="none" d="M0 0h24v24H0z"/>
+  <circle cx="16" cy="12" r="2" />
+  <rect x="2" y="6" width="20" height="12" rx="6" />
+</svg>
+
+
+
+                        <span>暗色模式</span>
+                    </li>
+                
+            </ol>
+        </li>
+    </ol>
+</aside>
+
+    <aside class="sidebar right-sidebar sticky">
+        
+            
+                
+    <section class="widget archives">
+        <div class="widget-icon">
+            <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-hash" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <path stroke="none" d="M0 0h24v24H0z"/>
+  <line x1="5" y1="9" x2="19" y2="9" />
+  <line x1="5" y1="15" x2="19" y2="15" />
+  <line x1="11" y1="4" x2="7" y2="20" />
+  <line x1="17" y1="4" x2="13" y2="20" />
+</svg>
+
+
+
+        </div>
+        <h2 class="widget-title section-title">目录</h2>
+        
+        <div class="widget--toc">
+            <nav class="toc-nav" id="TableOfContents">
+                
+  <ul>
+    <li><a href="#问题背景">问题背景</a></li>
+    <li><a href="#故障现象">故障现象</a></li>
+    <li><a href="#排查过程">排查过程</a></li>
+    <li><a href="#解决方案">解决方案</a></li>
+    <li><a href="#根因分析">根因分析</a></li>
+    <li><a href="#预防措施">预防措施</a></li>
+    <li><a href="#总结">总结</a></li>
+    <li><a href="#延伸阅读">延伸阅读</a></li>
+  </ul>
+
+            </nav>
+        </div>
+    </section>
+
+            
+        
+    </aside>
+
+
+            <main class="main full-width">
+    <article class="main-article">
+    <header class="article-header">
+
+    <div class="article-details">
+    
+    <header class="article-category">
+        
+            
+            
+            
+            <a href="/categories/%E5%AE%B9%E5%99%A8%E8%BF%90%E7%BB%B4/" style="background-color: hsl(274, 60%, 84%); color: hsl(274, 60%, 15%);">
+                容器运维
+            </a>
+        
+    </header>
+    
+
+    <div class="article-title-wrapper">
+        <h2 class="article-title">
+            <a href="/posts/d0d95a7d/">镜像缓存没刷新：发版为何新旧版本并存？</a>
+        </h2>
+    
+        
+        <h3 class="article-subtitle">
+            发版只推 latest 且显式配了 IfNotPresent，旧节点命中本地镜像缓存跳过拉取，同一 Deployment 新旧版本并存；改用不可变 tag 并加发布门禁后解决。
+        </h3>
+        
+    </div>
+
+    
+    
+    
+    
+    
+    
+    
+    <footer class="article-meta">
+        
+            <div class="inline-meta">
+                
+                    <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-calendar-time" width="56" height="56" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <path stroke="none" d="M0 0h24v24H0z"/>
+  <path d="M11.795 21h-6.795a2 2 0 0 1 -2 -2v-12a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v4" />
+  <circle cx="18" cy="18" r="4" />
+  <path d="M15 3v4" />
+  <path d="M7 3v4" />
+  <path d="M3 11h16" />
+  <path d="M18 16.496v1.504l1 1" />
+</svg>
+                    <time class="article-time--published" datetime='2026-11-30T09:00:00&#43;08:00'>2026年11月30日星期一</time>
+                
+
+                
+                    <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-clock" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <path stroke="none" d="M0 0h24v24H0z"/>
+  <circle cx="12" cy="12" r="9" />
+  <polyline points="12 7 12 12 15 15" />
+</svg>
+
+
+
+                    <time class="article-time--reading">
+                        阅读时长: 6 分钟
+                    </time>
+                
+            </div>
+        
+
+        
+
+        
+    </footer>
+    
+</div>
+
+</header>
+
+    
+    <aside class="article-toc">
+        <details>
+            <summary>
+                <div class="article-toc-title">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="icon icon-tabler icons-tabler-outline icon-tabler-chevron-right"><path stroke="none" d="M0 0h24v24H0z" fill="none"/><path d="M9 6l6 6l-6 6" /></svg>
+                    <span>目录</span>
+                </div>
+            </summary>
+            <nav class="toc-nav">
+                
+  <ul>
+    <li><a href="#问题背景">问题背景</a></li>
+    <li><a href="#故障现象">故障现象</a></li>
+    <li><a href="#排查过程">排查过程</a></li>
+    <li><a href="#解决方案">解决方案</a></li>
+    <li><a href="#根因分析">根因分析</a></li>
+    <li><a href="#预防措施">预防措施</a></li>
+    <li><a href="#总结">总结</a></li>
+    <li><a href="#延伸阅读">延伸阅读</a></li>
+  </ul>
+
+            </nav>
+        </details>
+    </aside>
+    
+
+    <section class="article-content">
+    
+    
+    <h2 id="问题背景"><a href="#%e9%97%ae%e9%a2%98%e8%83%8c%e6%99%af" class="header-anchor"></a>问题背景
+</h2><p>订单服务跑在 Kubernetes 1.26 集群上，12 个副本，5 台工作节点。镜像放在自建 Harbor，CI 流水线每次构建会推两个 tag：一个是固定的 <code>latest</code>，一个是 <code>git-&lt;提交短哈希&gt;</code>。Deployment 的清单从项目第一天起就写着 <code>image: harbor.internal.com/order/order-svc:latest</code>，一直没有改过。</p>
+<p>去年做扩容优化时，平台组在 Deployment 模板里统一加了一行 <code>imagePullPolicy: IfNotPresent</code>。理由很直接：默认策略下每次启动容器都要去 Harbor 校验一次镜像，节点多、扩容频繁时拖慢启动；改成 IfNotPresent 后本地有镜像就直接用，扩容几乎秒起。这个改动当时被当成优化写进了最佳实践文档。</p>
+<h2 id="故障现象"><a href="#%e6%95%85%e9%9a%9c%e7%8e%b0%e8%b1%a1" class="header-anchor"></a>故障现象
+</h2><p>周四下午发版 v2.4.1，流水线显示成功，<code>kubectl rollout status</code> 返回 complete，12 个 Pod 全部 Running 且 Ready，监控上错误率、延迟都正常。看起来是一次标准发布。</p>
+<p>半小时后客服转来反馈：部分用户看到的还是旧版的价格文案，新加的优惠标签时有时无。查 A/B 实验平台，新逻辑的流量覆盖率只有 60% 左右，而发布目标是 100%。</p>
+<p>进一步核对发现更奇怪的现象：同一个 Service 后面的 Pod，访问 <code>/version</code> 接口返回的构建版本不一致——一部分是 v2.4.1，一部分还是上一版的 v2.4.0；把某个返回旧版本的 Pod 删掉让它重建，新 Pod 起来后仍然是 v2.4.0。发布明明「成功」了，代码却没有全部生效。</p>
+<h2 id="排查过程"><a href="#%e6%8e%92%e6%9f%a5%e8%bf%87%e7%a8%8b" class="header-anchor"></a>排查过程
+</h2><p>第一步排除流量层和缓存层。网关没有按版本分流，CDN 和浏览器缓存都已刷新；直接对 Pod IP 发请求，同一 Deployment 内确实存在两个版本，问题在 Pod 本身，不在入口。</p>
+<p>第二步列出所有 Pod 的镜像摘要。用 <code>kubectl get pods -o jsonpath</code> 取每个容器的 <code>imageID</code>，发现 <code>latest</code> 这个 tag 下对应了两个不同的 <code>sha256</code> 摘要，按节点分布得很整齐：</p>
+<div class="table-wrapper"><table>
+  <thead>
+      <tr>
+          <th>Pod</th>
+          <th>节点</th>
+          <th>imageID 摘要前 12 位</th>
+          <th>/version</th>
+      </tr>
+  </thead>
+  <tbody>
+      <tr>
+          <td>order-7d9f-abc12</td>
+          <td>node-01</td>
+          <td>3f2a9c81d4e0</td>
+          <td>v2.4.0</td>
+      </tr>
+      <tr>
+          <td>order-7d9f-def34</td>
+          <td>node-01</td>
+          <td>3f2a9c81d4e0</td>
+          <td>v2.4.0</td>
+      </tr>
+      <tr>
+          <td>order-7d9f-ghi56</td>
+          <td>node-04</td>
+          <td>b71c05e9a2f3</td>
+          <td>v2.4.1</td>
+      </tr>
+      <tr>
+          <td>order-7d9f-jkl78</td>
+          <td>node-05</td>
+          <td>b71c05e9a2f3</td>
+          <td>v2.4.1</td>
+      </tr>
+  </tbody>
+</table></div>
+<p>旧摘要集中在 node-01 到 node-03 三台老节点，新摘要在 node-04、node-05 两台上个月扩容的新节点。不是随机分布，是「谁本地有缓存」。</p>
+<p>第三步看 Pod 的镜像拉取策略，<code>imagePullPolicy: IfNotPresent</code>，镜像引用是 <code>:latest</code>。这就解释了一切：旧节点本地早就有 <code>latest</code> 这个引用，kubelet 判断「镜像已存在」，直接跳过拉取；新节点本地没有，才真正去 Harbor 拉，拿到的自然是最新构建。</p>
+<p>第四步确认 kubelet 的判定依据。IfNotPresent 看的是本地是否存在这个镜像引用（tag 字符串），不会去远端比对 digest。<code>latest</code> 只是一个可变的名字，本地命中就结束，Harbor 上那个同名镜像早就被覆盖了，节点根本不知道。</p>
+<p>第五步解释「为什么滚动更新没换掉旧镜像」。这次发布的 Pod 模板变了，确实创建了新的 ReplicaSet，但镜像引用字符串没变；新 ReplicaSet 的 Pod 被调度到旧节点时，照样命中旧缓存。所以「新 ReplicaSet」里也可能跑着旧代码，rollout 成功只代表副本数和就绪状态达标，不代表镜像内容正确。</p>
+<p>第六步验证因果。在 node-01 上用 <code>crictl rmi</code> 删掉本地 <code>latest</code> 镜像再重建 Pod，新 Pod 拉到新摘要，版本变成 v2.4.1；把 Deployment 的 <code>imagePullPolicy</code> 改成 <code>Always</code> 滚动一次，12 个 Pod 的 <code>imageID</code> 全部统一到 <code>b71c05e9a2f3</code>。两条路径都指向同一个根因。</p>
+<h2 id="解决方案"><a href="#%e8%a7%a3%e5%86%b3%e6%96%b9%e6%a1%88" class="header-anchor"></a>解决方案
+</h2><ol>
+<li><strong>止血</strong>：把该服务 <code>imagePullPolicy</code> 改为 <code>Always</code> 并触发滚动更新，确保每个 Pod 启动时向 Harbor 校验；对无法立即改配置的服务，先在旧节点清理本地同名镜像。</li>
+<li><strong>改用不可变 tag</strong>：流水线本来就推了 <code>git-&lt;sha&gt;</code>，Deployment 改为引用这个 tag（或直接写 <code>@sha256:&lt;digest&gt;</code>）。tag 内容唯一，IfNotPresent 也不会拿错——新版本本地根本没有缓存。</li>
+<li><strong>策略与 tag 绑定</strong>：如果确实要保留 <code>latest</code> 这类可变 tag，必须配 <code>Always</code>，并在文档里写死这条组合；不能一边用可变 tag 一边跳过拉取校验。</li>
+<li><strong>准入控制</strong>：在集群入口用 Kyverno 或 OPA Gatekeeper 拒绝生产命名空间使用 <code>latest</code> 和未固定 tag 的镜像，从提交侧堵住。</li>
+<li><strong>发布门禁脚本</strong>：rollout 完成后采集全部 Pod 的 <code>imageID</code>，要求唯一且等于本次构建产物的 digest，不一致就把发布标记为失败，而不是只看 Ready 数量。</li>
+<li><strong>验证</strong>：修正后连续三次发版，12 个 Pod 的摘要全部一致，<code>/version</code> 覆盖率 100%；再做一次扩容，新节点拉到的也是同一 digest。</li>
+</ol>
+<h2 id="根因分析"><a href="#%e6%a0%b9%e5%9b%a0%e5%88%86%e6%9e%90" class="header-anchor"></a>根因分析
+</h2><p>镜像引用有两层含义：tag 是人类可读的可变指针，digest 是内容寻址的唯一标识。<code>IfNotPresent</code> 的语义是「本地存在这个引用就不拉」，判据是 tag 字符串，它不会、也无法替你判断 Harbor 上同名 tag 是否已经指向了新内容。</p>
+<p>这次事故是三个条件叠加：发版只更新 <code>latest</code> 而清单引用 <code>latest</code>，tag 永远不变；模板显式把策略改成 <code>IfNotPresent</code>，把 Kubernetes 原本的安全网撤掉了——按默认规则，<code>latest</code> 的默认策略是 <code>Always</code>；发布验证只看副本就绪，不看镜像内容。三者缺一，问题都不会发生。</p>
+<p>它还会自我掩盖：旧节点上的 Pod 看起来完全健康，日志正常、探针通过，只有业务版本号暴露真相；删除 Pod 也不解决，因为重建仍落在同一节点、仍命中同一份缓存。把「发布成功」等同于「新代码生效」，是这次排查绕远路的根本原因。</p>
+<h2 id="预防措施"><a href="#%e9%a2%84%e9%98%b2%e6%8e%aa%e6%96%bd" class="header-anchor"></a>预防措施
+</h2><ul>
+<li><strong>镜像引用规范</strong>：生产环境只允许不可变 tag 或 digest，<code>latest</code> 仅用于本地开发；这条写进发布规范并由准入层强制。</li>
+<li><strong>策略基线</strong>：平台模板不再统一设置 <code>IfNotPresent</code>；需要提速的场景用镜像预热或 P2P 分发解决，而不是牺牲拉取校验。</li>
+<li><strong>发布门禁</strong>：把「Pod 镜像摘要唯一且等于构建 digest」做成流水线最后一步，失败即回滚，不依赖人工核对。</li>
+<li><strong>版本可观测</strong>：应用暴露 <code>build_info{version,commit}</code> 指标，发版后在面板上看版本分布曲线，而不是只看 Pod Ready 数。</li>
+<li><strong>模板审查</strong>：Deployment 模板变更纳入评审，镜像 tag、拉取策略、探针这类「默认值覆盖」必须说明理由。</li>
+<li><strong>复盘口径</strong>：把「rollout complete」定义为「副本就绪」，把「发布生效」定义为「所有副本摘要一致」，两个概念分开验收。</li>
+</ul>
+<h2 id="总结"><a href="#%e6%80%bb%e7%bb%93" class="header-anchor"></a>总结
+</h2><p><code>latest</code> 是一个名字，digest 才是内容。当名字不变、拉取又被跳过时，集群里就会同时存在多个「最新版本」，而每一份看起来都很健康。</p>
+<p>发布是否成功，不能只看副本数。把镜像摘要纳入发布门禁和监控，才能让「发版完成」和「新代码生效」变成同一件事。</p>
+<h2 id="延伸阅读"><a href="#%e5%bb%b6%e4%bc%b8%e9%98%85%e8%af%bb" class="header-anchor"></a>延伸阅读
+</h2><ul>
+<li><a class="link" href="/posts/e5401fe9/" >maxUnavailable 100%：发版时服务归零</a></li>
+<li><a class="link" href="/posts/cd2f7270/" >凭证过期：Pod 卡在 ImagePullBackOff</a></li>
+<li><a class="link" href="/posts/bd44d3f1/" >NodePort 配 Local：无 Pod 节点直接丢包</a></li>
+</ul>
+
+</section>
+
+
+    <footer class="article-meta article-footer">
+    
+    <section class="article-tags">
+        
+            <a href="/tags/imagepullpolicy/">ImagePullPolicy</a>
+        
+            <a href="/tags/latest-%E6%A0%87%E7%AD%BE/">Latest 标签</a>
+        
+            <a href="/tags/%E9%95%9C%E5%83%8F%E6%91%98%E8%A6%81/">镜像摘要</a>
+        
+            <a href="/tags/kubernetes/">Kubernetes</a>
+        
+            <a href="/tags/%E5%8F%91%E5%B8%83%E9%97%A8%E7%A6%81/">发布门禁</a>
+        
+    </section>
+
+
+    </footer>
+
+
+    
+</article>
+
+    
+
+    
+
+
+
+
+<aside>
+    <h2 class="section-title">相关文章</h2>
+    <div class="subsection-list">
+        <div class="article-list--tile">
+            
+                
+<article class="">
+    <a href="/posts/e5401fe9/">
+        
+
+        <div class="article-details">
+            <h2 class="article-title">maxUnavailable 100%：发版时服务归零</h2>
+        </div>
+    </a>
+</article>
+            
+                
+<article class="">
+    <a href="/posts/8f3aa74b/">
+        
+
+        <div class="article-details">
+            <h2 class="article-title">PDB 配成 100%：集群维护卡在节点排空</h2>
+        </div>
+    </a>
+</article>
+            
+                
+<article class="">
+    <a href="/posts/69b1d440/">
+        
+
+        <div class="article-details">
+            <h2 class="article-title">K8s 节点时钟漂移：证书校验失败致 NotReady</h2>
+        </div>
+    </a>
+</article>
+            
+                
+<article class="">
+    <a href="/posts/e01939e6/">
+        
+
+        <div class="article-details">
+            <h2 class="article-title">kubelet 证书轮换失败致节点批量 NotReady</h2>
+        </div>
+    </a>
+</article>
+            
+                
+<article class="">
+    <a href="/posts/425c7ac4/">
+        
+
+        <div class="article-details">
+            <h2 class="article-title">CoreDNS 配置漂移致服务发现间歇性失败</h2>
+        </div>
+    </a>
+</article>
+            
+        </div>
+    </div>
+</aside>
+
+
+     
+    
+        
+
+        <div class="disqus-container">
+    
+</div>
+
+<style>
+    .disqus-container {
+        background-color: var(--card-background);
+        border-radius: var(--card-border-radius);
+        box-shadow: var(--shadow-l1);
+        padding: var(--card-padding);
+    }
+</style>
+
+<script>
+    window.addEventListener('onColorSchemeChange', (e) => {
+        if (typeof DISQUS == 'object') {
+            DISQUS.reset({
+                reload: true
+            });
+        }
+    })
+</script>
+
+    
+
+    <footer class="site-footer">
+    <section class="copyright">
+        &copy; 
+        
+            2020 - 
+        
+        2026 Zero Day Notes
+    </section>
+    
+    <section class="powerby">
+        使用 <a href="https://gohugo.io/" target="_blank" rel="noopener">Hugo</a> 构建 <br />
+        主题 <b><a href="https://github.com/CaiJimmy/hugo-theme-stack" target="_blank" rel="noopener" data-version="4.0.3">Stack</a></b> 由 <a href="https://jimmycai.com" target="_blank" rel="noopener">Jimmy</a> 设计
+    </section>
+</footer>
+
+
+    
+
+
+
+<script type="module">
+    import gallery from '\/ts\/gallery.js';
+
+    const articleContent = document.querySelector('.article-content');
+    const shouldLoad = articleContent && (articleContent.querySelectorAll('figure').length > 0 || articleContent.querySelectorAll('img.gallery-image').length > 0);
+    
+    if (shouldLoad) {
+        gallery(articleContent);
+
+        const PhotoSwipeLightbox = (await import("https:\/\/cdn.jsdelivr.net\/npm\/photoswipe@5.4.4\/dist\/photoswipe-lightbox.esm.min.js")).default;
+        const styleHref = "https:\/\/cdn.jsdelivr.net\/npm\/photoswipe@5.4.4\/dist\/photoswipe.css";
+
+        const styleTag = document.createElement('link');
+        styleTag.rel = 'stylesheet';
+        styleTag.href = styleHref;
+        document.head.appendChild(styleTag);
+
+        const lightbox = new PhotoSwipeLightbox({
+            gallerySelector: '.article-content',
+            childSelector: 'figure a.image-link',
+            pswpModule: () => import("https:\/\/cdn.jsdelivr.net\/npm\/photoswipe@5.4.4\/dist\/photoswipe.esm.min.js")
+        });
+        lightbox.init();
+    }
+</script>
+
+    
+
+            </main>
+        </div>
+        
+<script type="text/javascript" src="/ts/main.f856840516f7c2ad1769a8f5937e3d08d6cb386e2cd2dd025ae696e0ff207958.js" defer></script>
+
+
+    </body>
+</html>
