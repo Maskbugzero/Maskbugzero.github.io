@@ -1,0 +1,510 @@
+<!DOCTYPE html>
+<html lang="zh" dir="ltr">
+    <head><meta charset='utf-8'>
+<meta name='viewport' content='width=device-width, initial-scale=1'><meta name='description' content="STM32H7 开启 D-Cache 后 ADC 采样偶发错位，DMA 写入绕过缓存、CPU 读到旧数据；改用 non-cacheable 缓冲区并规范对齐后稳定。">
+<title>DMA 写内存绕过 Cache：采样数据偶发错位</title>
+
+
+<link rel="canonical" href="https://blog.5772447.xyz/posts/7daf2ecb/">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Lato:wght@300;400;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lato:wght@300;400;700&display=swap">
+
+
+<link rel="stylesheet" href="/scss/style.min.59c5eb617b2b83358d0baf163162325d5249a2be44239b430beb29a87c1ddbe4.css"><meta property='og:title' content="DMA 写内存绕过 Cache：采样数据偶发错位">
+<meta property='og:description' content="STM32H7 开启 D-Cache 后 ADC 采样偶发错位，DMA 写入绕过缓存、CPU 读到旧数据；改用 non-cacheable 缓冲区并规范对齐后稳定。">
+<meta property='og:url' content='https://blog.5772447.xyz/posts/7daf2ecb/'>
+<meta property='og:site_name' content='Zero Day Notes'>
+<meta property='og:type' content='article'><meta property='article:section' content='Post' /><meta property='article:tag' content='D-Cache' /><meta property='article:tag' content='DMA' /><meta property='article:tag' content='Cortex-M7' /><meta property='article:tag' content='缓存一致性' /><meta property='article:tag' content='STM32H7' /><meta property='article:published_time' content='2026-12-02T09:00:00&#43;08:00'/><meta property='article:modified_time' content='2026-12-02T09:00:00&#43;08:00'/>
+<meta name="twitter:title" content="DMA 写内存绕过 Cache：采样数据偶发错位">
+<meta name="twitter:description" content="STM32H7 开启 D-Cache 后 ADC 采样偶发错位，DMA 写入绕过缓存、CPU 读到旧数据；改用 non-cacheable 缓冲区并规范对齐后稳定。">
+    <link rel="shortcut icon" href="/img/favicon.png" />
+
+    </head>
+    <body class="
+    article-page
+    ">
+    <script>
+        (function() {
+            const colorSchemeKey = 'StackColorScheme';
+            if(!localStorage.getItem(colorSchemeKey)){
+                localStorage.setItem(colorSchemeKey, "auto");
+            }
+        })();
+    </script><script>
+    (function() {
+        const colorSchemeKey = 'StackColorScheme';
+        const colorSchemeItem = localStorage.getItem(colorSchemeKey);
+        const supportDarkMode = window.matchMedia('(prefers-color-scheme: dark)').matches === true;
+
+        if (colorSchemeItem == 'dark' || colorSchemeItem === 'auto' && supportDarkMode) {
+            
+
+            document.documentElement.dataset.scheme = 'dark';
+        } else {
+            document.documentElement.dataset.scheme = 'light';
+        }
+    })();
+</script>
+<div class="container main-container flex on-phone--column extended"><aside class="sidebar left-sidebar sticky ">
+    <button class="hamburger hamburger--spin" type="button" id="toggle-menu" aria-label="切换菜单">
+        <span class="hamburger-box">
+            <span class="hamburger-inner"></span>
+        </span>
+    </button>
+
+    <header>
+        <figure class="site-avatar">
+                <a href="/">
+                    <img src="/img/avatar.jpg" 
+                        width="300"
+                        height="300"
+                        class="site-logo"
+                        loading="lazy"
+                        alt="Avatar">
+                </a>
+                
+                    <span class="emoji">🛠️</span>
+                
+            </figure>
+        
+        
+        <div class="site-meta">
+            <h1 class="site-name"><a href="/">Zero Day Notes</a></h1>
+            <h2 class="site-description">IT 运维实战笔记</h2>
+        </div>
+    </header><ol class="menu-social">
+            
+                <li>
+                    <a 
+                        href='https://github.com/Maskbugzero'
+                        
+                        title="GitHub"
+                        rel="me"
+                    >
+                        
+                        
+                            <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-brand-github" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <path stroke="none" d="M0 0h24v24H0z" fill="none"/>
+  <path d="M9 19c-4.3 1.4 -4.3 -2.5 -6 -3m12 5v-3.5c0 -1 .1 -1.4 -.5 -2c2.8 -.3 5.5 -1.4 5.5 -6a4.6 4.6 0 0 0 -1.3 -3.2a4.2 4.2 0 0 0 -.1 -3.2s-1.1 -.3 -3.5 1.3a12.3 12.3 0 0 0 -6.2 0c-2.4 -1.6 -3.5 -1.3 -3.5 -1.3a4.2 4.2 0 0 0 -.1 3.2a4.6 4.6 0 0 0 -1.3 3.2c0 4.6 2.7 5.7 5.5 6c-.6 .6 -.6 1.2 -.5 2v3.5" />
+</svg>
+
+
+
+                        
+                    </a>
+                </li>
+            
+        </ol><ol class="menu" id="main-menu">
+        
+        
+        
+        <li >
+            <a href='/page/archives/' >
+                
+                    <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-archive" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <path stroke="none" d="M0 0h24v24H0z"/>
+  <rect x="3" y="4" width="18" height="4" rx="2" />
+  <path d="M5 8v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2v-10" />
+  <line x1="10" y1="12" x2="14" y2="12" />
+</svg>
+
+
+
+                
+                <span>归档</span>
+            </a>
+        </li>
+        
+        
+        <li >
+            <a href='/tags' >
+                
+                    <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-tag" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <path stroke="none" d="M0 0h24v24H0z"/>
+  <path d="M11 3L20 12a1.5 1.5 0 0 1 0 2L14 20a1.5 1.5 0 0 1 -2 0L3 11v-4a4 4 0 0 1 4 -4h4" />
+  <circle cx="9" cy="9" r="2" />
+</svg>
+
+
+
+                
+                <span>标签</span>
+            </a>
+        </li>
+        
+        
+        <li >
+            <a href='/categories' >
+                
+                    <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-hash" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <path stroke="none" d="M0 0h24v24H0z"/>
+  <line x1="5" y1="9" x2="19" y2="9" />
+  <line x1="5" y1="15" x2="19" y2="15" />
+  <line x1="11" y1="4" x2="7" y2="20" />
+  <line x1="17" y1="4" x2="13" y2="20" />
+</svg>
+
+
+
+                
+                <span>分类</span>
+            </a>
+        </li>
+        
+        
+        <li >
+            <a href='/about' >
+                
+                    <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-user" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <path stroke="none" d="M0 0h24v24H0z"/>
+  <circle cx="12" cy="7" r="4" />
+  <path d="M6 21v-2a4 4 0 0 1 4 -4h4a4 4 0 0 1 4 4v2" />
+</svg>
+
+
+
+                
+                <span>关于</span>
+            </a>
+        </li>
+        
+        <li class="menu-bottom-section">
+            <ol class="menu">
+
+                
+                    <li id="dark-mode-toggle">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-toggle-left" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <path stroke="none" d="M0 0h24v24H0z"/>
+  <circle cx="8" cy="12" r="2" />
+  <rect x="2" y="6" width="20" height="12" rx="6" />
+</svg>
+
+
+
+                        <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-toggle-right" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <path stroke="none" d="M0 0h24v24H0z"/>
+  <circle cx="16" cy="12" r="2" />
+  <rect x="2" y="6" width="20" height="12" rx="6" />
+</svg>
+
+
+
+                        <span>暗色模式</span>
+                    </li>
+                
+            </ol>
+        </li>
+    </ol>
+</aside>
+
+    <aside class="sidebar right-sidebar sticky">
+        
+            
+                
+    <section class="widget archives">
+        <div class="widget-icon">
+            <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-hash" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <path stroke="none" d="M0 0h24v24H0z"/>
+  <line x1="5" y1="9" x2="19" y2="9" />
+  <line x1="5" y1="15" x2="19" y2="15" />
+  <line x1="11" y1="4" x2="7" y2="20" />
+  <line x1="17" y1="4" x2="13" y2="20" />
+</svg>
+
+
+
+        </div>
+        <h2 class="widget-title section-title">目录</h2>
+        
+        <div class="widget--toc">
+            <nav class="toc-nav" id="TableOfContents">
+                
+  <ul>
+    <li><a href="#问题背景">问题背景</a></li>
+    <li><a href="#故障现象">故障现象</a></li>
+    <li><a href="#排查过程">排查过程</a></li>
+    <li><a href="#解决方案">解决方案</a></li>
+    <li><a href="#根因分析">根因分析</a></li>
+    <li><a href="#预防措施">预防措施</a></li>
+    <li><a href="#总结">总结</a></li>
+    <li><a href="#延伸阅读">延伸阅读</a></li>
+  </ul>
+
+            </nav>
+        </div>
+    </section>
+
+            
+        
+    </aside>
+
+
+            <main class="main full-width">
+    <article class="main-article">
+    <header class="article-header">
+
+    <div class="article-details">
+    
+    <header class="article-category">
+        
+            
+            
+            
+            <a href="/categories/%E5%B5%8C%E5%85%A5%E5%BC%8F/" style="background-color: hsl(156, 60%, 84%); color: hsl(156, 60%, 15%);">
+                嵌入式
+            </a>
+        
+    </header>
+    
+
+    <div class="article-title-wrapper">
+        <h2 class="article-title">
+            <a href="/posts/7daf2ecb/">DMA 写内存绕过 Cache：采样数据偶发错位</a>
+        </h2>
+    
+        
+        <h3 class="article-subtitle">
+            STM32H7 开启 D-Cache 后 ADC 采样偶发错位，DMA 写入绕过缓存、CPU 读到旧数据；改用 non-cacheable 缓冲区并规范对齐后稳定。
+        </h3>
+        
+    </div>
+
+    
+    
+    
+    
+    
+    
+    
+    <footer class="article-meta">
+        
+            <div class="inline-meta">
+                
+                    <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-calendar-time" width="56" height="56" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <path stroke="none" d="M0 0h24v24H0z"/>
+  <path d="M11.795 21h-6.795a2 2 0 0 1 -2 -2v-12a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v4" />
+  <circle cx="18" cy="18" r="4" />
+  <path d="M15 3v4" />
+  <path d="M7 3v4" />
+  <path d="M3 11h16" />
+  <path d="M18 16.496v1.504l1 1" />
+</svg>
+                    <time class="article-time--published" datetime='2026-12-02T09:00:00&#43;08:00'>2026年12月2日星期三</time>
+                
+
+                
+                    <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-clock" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <path stroke="none" d="M0 0h24v24H0z"/>
+  <circle cx="12" cy="12" r="9" />
+  <polyline points="12 7 12 12 15 15" />
+</svg>
+
+
+
+                    <time class="article-time--reading">
+                        阅读时长: 5 分钟
+                    </time>
+                
+            </div>
+        
+
+        
+
+        
+    </footer>
+    
+</div>
+
+</header>
+
+    
+    <aside class="article-toc">
+        <details>
+            <summary>
+                <div class="article-toc-title">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="icon icon-tabler icons-tabler-outline icon-tabler-chevron-right"><path stroke="none" d="M0 0h24v24H0z" fill="none"/><path d="M9 6l6 6l-6 6" /></svg>
+                    <span>目录</span>
+                </div>
+            </summary>
+            <nav class="toc-nav">
+                
+  <ul>
+    <li><a href="#问题背景">问题背景</a></li>
+    <li><a href="#故障现象">故障现象</a></li>
+    <li><a href="#排查过程">排查过程</a></li>
+    <li><a href="#解决方案">解决方案</a></li>
+    <li><a href="#根因分析">根因分析</a></li>
+    <li><a href="#预防措施">预防措施</a></li>
+    <li><a href="#总结">总结</a></li>
+    <li><a href="#延伸阅读">延伸阅读</a></li>
+  </ul>
+
+            </nav>
+        </details>
+    </aside>
+    
+
+    <section class="article-content">
+    
+    
+    <h2 id="问题背景"><a href="#%e9%97%ae%e9%a2%98%e8%83%8c%e6%99%af" class="header-anchor"></a>问题背景
+</h2><p>一台振动采集设备，主控从 STM32F407 换成了 STM32H743。新平台是 Cortex-M7，主频 480MHz，带 32KB 数据缓存（D-Cache）。为了把 1024 点 FFT 的耗时压下来，移植时按官方建议开启了 D-Cache，配置为 write-back、write-allocate，MPU 把整片 SRAM 都设成了可缓存。</p>
+<p>采样链路沿用老方案：8 通道 ADC，10kHz 采样率，DMA 循环搬运到双缓冲，半传输和传输完成中断里各处理一半数据。这套代码在 F407 上跑了三年，没出过问题——M4 没有 D-Cache，内存就是内存，写完读回来一定是刚写的值。</p>
+<h2 id="故障现象"><a href="#%e6%95%85%e9%9a%9c%e7%8e%b0%e8%b1%a1" class="header-anchor"></a>故障现象
+</h2><p>迁移后的第一版固件，采样数据开始偶发出错：不是数值噪声，而是整段数据整体错位一个通道，或者读到上一帧的旧值。出现频率大约几分钟一次，设备负载高、机箱温度高的时候更频繁。</p>
+<p>现场表现很隐蔽：上位机看到的波形偶尔「跳一下」，重启设备能好一阵，之后又复发；换一块板子、换一路传感器，现象一样。因为数据本身不报警、不越界，只是相位和幅值算出来不对，客户那边是做完趋势分析才发现异常。</p>
+<p>最关键的对照实验是：把 D-Cache 关掉，连续跑一周零错位；但 FFT 耗时涨了将近四成，算法指标达不到要求。也就是说，性能和正确性被摆在了对立面。</p>
+<h2 id="排查过程"><a href="#%e6%8e%92%e6%9f%a5%e8%bf%87%e7%a8%8b" class="header-anchor"></a>排查过程
+</h2><p>第一步排除采样链路本身。ADC 时钟、采样时间、DMA 循环模式、双缓冲的半传输与完成中断都逐项核对过，配置与 F407 版本一致；换通道、换传感器、换板子，现象都能复现，问题不在模拟前端。</p>
+<p>第二步做「内存对照」。在调试器里暂停，直接读 DMA 目标缓冲的物理地址，能看到最新一帧数据；而同一时刻 CPU 侧变量读出来的却是上一帧的旧值。同一个地址，两个观察者看到两份内容——这基本就把方向指向了缓存。</p>
+<p>第三步查缓存配置。<code>SCB-&gt;CCR</code> 的 DC 位为 1，D-Cache 已使能；MPU 里 SRAM 区域配置为 Normal、write-back、write-allocate。DMA 是总线主设备，它写内存不经过 CPU 的 D-Cache，而 CPU 读同一地址时如果命中缓存，直接返回缓存里的旧行，根本不会去内存取。</p>
+<p>第四步查对齐。采样缓冲是普通全局数组，起始地址只保证 4 字节对齐；M7 的 cacheline 是 32 字节。顺带确认了优化等级：O2 下 <code>memcpy</code> 读缓冲同样会命中缓存，给变量加 <code>volatile</code> 解决不了这个问题。调试时还观察到另一个更诡异的现象：个别无关的全局变量偶尔「回退」到旧值——这是按 cacheline 做失效时，把同一行里邻居变量的脏数据一起丢掉了。</p>
+<p>第五步做三步验证。在中断处理前手动加一次按地址失效，错位消失；去掉这行代码，错位复现；再关掉 D-Cache，同样消失。三个结果互相印证，因果闭环。</p>
+<h2 id="解决方案"><a href="#%e8%a7%a3%e5%86%b3%e6%96%b9%e6%a1%88" class="header-anchor"></a>解决方案
+</h2><ol>
+<li><strong>首选 non-cacheable 区域</strong>：用 MPU 把 DMA 缓冲区所在的 SRAM 段单独划出来，属性设为 Normal、non-cacheable、shareable（TEX=1、C=0、B=0），并保证该段不与可缓存区共用 cacheline。DMA 和 CPU 看到的是同一份内存，代码里不用再插入任何维护操作，最不容易出错。</li>
+<li><strong>次选显式维护</strong>：如果缓冲区必须可缓存，就严格按 32 字节对齐，并在 DMA 启动前 clean、传输完成后 invalidate，且两者必须成对出现；封装成一对 API，禁止业务代码直接调用底层函数。</li>
+<li><strong>双缓冲配合</strong>：半传输/完成中断只处理「已经交回 CPU」的那一半，另一半仍归 DMA；处理完再交还，避免两边同时访问同一块。</li>
+<li><strong>禁止全局失效</strong>：不要用整片 invalidate 图省事，那会把其它未回写的脏数据一起丢掉，制造更难查的问题。</li>
+<li><strong>验证</strong>：连续采样 72 小时，与信号源比对零错位；70℃ 高温箱复测；同时确认 FFT 耗时维持在原指标内。</li>
+</ol>
+<h2 id="根因分析"><a href="#%e6%a0%b9%e5%9b%a0%e5%88%86%e6%9e%90" class="header-anchor"></a>根因分析
+</h2><p>D-Cache 对 CPU 是透明的，对 DMA 不是。CPU 认为「读内存」，实际读的是缓存行；DMA 认为「写内存」，写的确实是内存。两者之间没有任何硬件同步机制，一致性必须由软件约定：要么这块内存不进缓存，要么在交接点做 clean/invalidate。</p>
+<p>这次事故还有两个放大器。一是平台迁移：代码从没有缓存的 M4 搬过来，「写完就能读到」的隐含假设一直成立，换到 M7 后第一次失效。二是对齐：缓冲区没有按 cacheline 对齐，维护操作会波及邻居数据，把一个「数据旧了」的问题，放大成「别的变量也会莫名回退」。</p>
+<h2 id="预防措施"><a href="#%e9%a2%84%e9%98%b2%e6%8e%aa%e6%96%bd" class="header-anchor"></a>预防措施
+</h2><ul>
+<li><strong>迁移检查表</strong>：换核、换主频、开缓存这类平台级变更，必须逐项核对 D-Cache、MPU、DMA 一致性、缓冲对齐，不能只跑通功能就算移植完成。</li>
+<li><strong>缓冲规范</strong>：所有 DMA 缓冲区统一由一套 API 分配，强制 32 字节对齐，并在类型上区分「CPU 独占」和「DMA 共享」。</li>
+<li><strong>静态检查</strong>：用编译期断言校验缓冲区地址对齐，用代码评审清单检查每一处 DMA 启停点是否配对维护。</li>
+<li><strong>测试覆盖</strong>：把长时间连续采样、高温、满负载纳入出厂测试，偶发问题只有靠时长和压力才能暴露。</li>
+<li><strong>文档留痕</strong>：在硬件抽象层注明哪些内存不可缓存、为什么，避免后人「优化」时又把缓冲区挪回可缓存区。</li>
+</ul>
+<h2 id="总结"><a href="#%e6%80%bb%e7%bb%93" class="header-anchor"></a>总结
+</h2><p>缓存让 CPU 更快，也让「内存」有了两个版本。DMA 是另一个主人，它只认物理内存。两个主人共用一块区域时，必须明确约定：谁在什么时候看哪一份。</p>
+<p>这类问题的排查关键是做「同地址双视角」对照——调试器看物理内存，CPU 看变量，两者不一致就是缓存一致性问题的强信号。看到数据「偶发变旧」，先别怀疑传感器。</p>
+<h2 id="延伸阅读"><a href="#%e5%bb%b6%e4%bc%b8%e9%98%85%e8%af%bb" class="header-anchor"></a>延伸阅读
+</h2><ul>
+<li><a class="link" href="/posts/84a171cd/" >丢了向量表偏移：中断一开就卡死</a></li>
+<li><a class="link" href="/posts/b49479a3/" >读回全是 0xFF：SPI 模式配反了</a></li>
+<li><a class="link" href="/posts/3e0783d8/" >任务栈溢出致随机死机：HardFault 现场取证</a></li>
+</ul>
+
+</section>
+
+
+    <footer class="article-meta article-footer">
+    
+    <section class="article-tags">
+        
+            <a href="/tags/d-cache/">D-Cache</a>
+        
+            <a href="/tags/dma/">DMA</a>
+        
+            <a href="/tags/cortex-m7/">Cortex-M7</a>
+        
+            <a href="/tags/%E7%BC%93%E5%AD%98%E4%B8%80%E8%87%B4%E6%80%A7/">缓存一致性</a>
+        
+            <a href="/tags/stm32h7/">STM32H7</a>
+        
+    </section>
+
+
+    </footer>
+
+
+    
+</article>
+
+    
+
+    
+
+
+
+     
+    
+        
+
+        <div class="disqus-container">
+    
+</div>
+
+<style>
+    .disqus-container {
+        background-color: var(--card-background);
+        border-radius: var(--card-border-radius);
+        box-shadow: var(--shadow-l1);
+        padding: var(--card-padding);
+    }
+</style>
+
+<script>
+    window.addEventListener('onColorSchemeChange', (e) => {
+        if (typeof DISQUS == 'object') {
+            DISQUS.reset({
+                reload: true
+            });
+        }
+    })
+</script>
+
+    
+
+    <footer class="site-footer">
+    <section class="copyright">
+        &copy; 
+        
+            2020 - 
+        
+        2026 Zero Day Notes
+    </section>
+    
+    <section class="powerby">
+        使用 <a href="https://gohugo.io/" target="_blank" rel="noopener">Hugo</a> 构建 <br />
+        主题 <b><a href="https://github.com/CaiJimmy/hugo-theme-stack" target="_blank" rel="noopener" data-version="4.0.3">Stack</a></b> 由 <a href="https://jimmycai.com" target="_blank" rel="noopener">Jimmy</a> 设计
+    </section>
+</footer>
+
+
+    
+
+
+
+<script type="module">
+    import gallery from '\/ts\/gallery.js';
+
+    const articleContent = document.querySelector('.article-content');
+    const shouldLoad = articleContent && (articleContent.querySelectorAll('figure').length > 0 || articleContent.querySelectorAll('img.gallery-image').length > 0);
+    
+    if (shouldLoad) {
+        gallery(articleContent);
+
+        const PhotoSwipeLightbox = (await import("https:\/\/cdn.jsdelivr.net\/npm\/photoswipe@5.4.4\/dist\/photoswipe-lightbox.esm.min.js")).default;
+        const styleHref = "https:\/\/cdn.jsdelivr.net\/npm\/photoswipe@5.4.4\/dist\/photoswipe.css";
+
+        const styleTag = document.createElement('link');
+        styleTag.rel = 'stylesheet';
+        styleTag.href = styleHref;
+        document.head.appendChild(styleTag);
+
+        const lightbox = new PhotoSwipeLightbox({
+            gallerySelector: '.article-content',
+            childSelector: 'figure a.image-link',
+            pswpModule: () => import("https:\/\/cdn.jsdelivr.net\/npm\/photoswipe@5.4.4\/dist\/photoswipe.esm.min.js")
+        });
+        lightbox.init();
+    }
+</script>
+
+    
+
+            </main>
+        </div>
+        
+<script type="text/javascript" src="/ts/main.f856840516f7c2ad1769a8f5937e3d08d6cb386e2cd2dd025ae696e0ff207958.js" defer></script>
+
+
+    </body>
+</html>
