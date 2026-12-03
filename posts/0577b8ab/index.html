@@ -1,0 +1,535 @@
+<!DOCTYPE html>
+<html lang="zh" dir="ltr">
+    <head><meta charset='utf-8'>
+<meta name='viewport' content='width=device-width, initial-scale=1'><meta name='description' content="订单列表加了三列关联数据后数据库 CPU 冲到 90%，接口 P99 从 120ms 涨到 1.9s；ORM 懒加载逐条查询，改预取与聚合后单请求 SQL 降到 12 条。">
+<title>ORM 逐条查关联：列表页打出上千条 SQL</title>
+
+
+<link rel="canonical" href="https://blog.5772447.xyz/posts/0577b8ab/">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Lato:wght@300;400;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lato:wght@300;400;700&display=swap">
+
+
+<link rel="stylesheet" href="/scss/style.min.59c5eb617b2b83358d0baf163162325d5249a2be44239b430beb29a87c1ddbe4.css"><meta property='og:title' content="ORM 逐条查关联：列表页打出上千条 SQL">
+<meta property='og:description' content="订单列表加了三列关联数据后数据库 CPU 冲到 90%，接口 P99 从 120ms 涨到 1.9s；ORM 懒加载逐条查询，改预取与聚合后单请求 SQL 降到 12 条。">
+<meta property='og:url' content='https://blog.5772447.xyz/posts/0577b8ab/'>
+<meta property='og:site_name' content='Zero Day Notes'>
+<meta property='og:type' content='article'><meta property='article:section' content='Post' /><meta property='article:tag' content='Django ORM' /><meta property='article:tag' content='N&#43;1 查询' /><meta property='article:tag' content='select_related' /><meta property='article:tag' content='PostgreSQL' /><meta property='article:tag' content='查询预算' /><meta property='article:published_time' content='2026-12-03T09:00:00&#43;08:00'/><meta property='article:modified_time' content='2026-12-03T09:00:00&#43;08:00'/>
+<meta name="twitter:title" content="ORM 逐条查关联：列表页打出上千条 SQL">
+<meta name="twitter:description" content="订单列表加了三列关联数据后数据库 CPU 冲到 90%，接口 P99 从 120ms 涨到 1.9s；ORM 懒加载逐条查询，改预取与聚合后单请求 SQL 降到 12 条。">
+    <link rel="shortcut icon" href="/img/favicon.png" />
+
+    </head>
+    <body class="
+    article-page
+    ">
+    <script>
+        (function() {
+            const colorSchemeKey = 'StackColorScheme';
+            if(!localStorage.getItem(colorSchemeKey)){
+                localStorage.setItem(colorSchemeKey, "auto");
+            }
+        })();
+    </script><script>
+    (function() {
+        const colorSchemeKey = 'StackColorScheme';
+        const colorSchemeItem = localStorage.getItem(colorSchemeKey);
+        const supportDarkMode = window.matchMedia('(prefers-color-scheme: dark)').matches === true;
+
+        if (colorSchemeItem == 'dark' || colorSchemeItem === 'auto' && supportDarkMode) {
+            
+
+            document.documentElement.dataset.scheme = 'dark';
+        } else {
+            document.documentElement.dataset.scheme = 'light';
+        }
+    })();
+</script>
+<div class="container main-container flex on-phone--column extended"><aside class="sidebar left-sidebar sticky ">
+    <button class="hamburger hamburger--spin" type="button" id="toggle-menu" aria-label="切换菜单">
+        <span class="hamburger-box">
+            <span class="hamburger-inner"></span>
+        </span>
+    </button>
+
+    <header>
+        <figure class="site-avatar">
+                <a href="/">
+                    <img src="/img/avatar.jpg" 
+                        width="300"
+                        height="300"
+                        class="site-logo"
+                        loading="lazy"
+                        alt="Avatar">
+                </a>
+                
+                    <span class="emoji">🛠️</span>
+                
+            </figure>
+        
+        
+        <div class="site-meta">
+            <h1 class="site-name"><a href="/">Zero Day Notes</a></h1>
+            <h2 class="site-description">IT 运维实战笔记</h2>
+        </div>
+    </header><ol class="menu-social">
+            
+                <li>
+                    <a 
+                        href='https://github.com/Maskbugzero'
+                        
+                        title="GitHub"
+                        rel="me"
+                    >
+                        
+                        
+                            <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-brand-github" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <path stroke="none" d="M0 0h24v24H0z" fill="none"/>
+  <path d="M9 19c-4.3 1.4 -4.3 -2.5 -6 -3m12 5v-3.5c0 -1 .1 -1.4 -.5 -2c2.8 -.3 5.5 -1.4 5.5 -6a4.6 4.6 0 0 0 -1.3 -3.2a4.2 4.2 0 0 0 -.1 -3.2s-1.1 -.3 -3.5 1.3a12.3 12.3 0 0 0 -6.2 0c-2.4 -1.6 -3.5 -1.3 -3.5 -1.3a4.2 4.2 0 0 0 -.1 3.2a4.6 4.6 0 0 0 -1.3 3.2c0 4.6 2.7 5.7 5.5 6c-.6 .6 -.6 1.2 -.5 2v3.5" />
+</svg>
+
+
+
+                        
+                    </a>
+                </li>
+            
+        </ol><ol class="menu" id="main-menu">
+        
+        
+        
+        <li >
+            <a href='/page/archives/' >
+                
+                    <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-archive" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <path stroke="none" d="M0 0h24v24H0z"/>
+  <rect x="3" y="4" width="18" height="4" rx="2" />
+  <path d="M5 8v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2v-10" />
+  <line x1="10" y1="12" x2="14" y2="12" />
+</svg>
+
+
+
+                
+                <span>归档</span>
+            </a>
+        </li>
+        
+        
+        <li >
+            <a href='/tags' >
+                
+                    <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-tag" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <path stroke="none" d="M0 0h24v24H0z"/>
+  <path d="M11 3L20 12a1.5 1.5 0 0 1 0 2L14 20a1.5 1.5 0 0 1 -2 0L3 11v-4a4 4 0 0 1 4 -4h4" />
+  <circle cx="9" cy="9" r="2" />
+</svg>
+
+
+
+                
+                <span>标签</span>
+            </a>
+        </li>
+        
+        
+        <li >
+            <a href='/categories' >
+                
+                    <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-hash" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <path stroke="none" d="M0 0h24v24H0z"/>
+  <line x1="5" y1="9" x2="19" y2="9" />
+  <line x1="5" y1="15" x2="19" y2="15" />
+  <line x1="11" y1="4" x2="7" y2="20" />
+  <line x1="17" y1="4" x2="13" y2="20" />
+</svg>
+
+
+
+                
+                <span>分类</span>
+            </a>
+        </li>
+        
+        
+        <li >
+            <a href='/about' >
+                
+                    <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-user" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <path stroke="none" d="M0 0h24v24H0z"/>
+  <circle cx="12" cy="7" r="4" />
+  <path d="M6 21v-2a4 4 0 0 1 4 -4h4a4 4 0 0 1 4 4v2" />
+</svg>
+
+
+
+                
+                <span>关于</span>
+            </a>
+        </li>
+        
+        <li class="menu-bottom-section">
+            <ol class="menu">
+
+                
+                    <li id="dark-mode-toggle">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-toggle-left" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <path stroke="none" d="M0 0h24v24H0z"/>
+  <circle cx="8" cy="12" r="2" />
+  <rect x="2" y="6" width="20" height="12" rx="6" />
+</svg>
+
+
+
+                        <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-toggle-right" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <path stroke="none" d="M0 0h24v24H0z"/>
+  <circle cx="16" cy="12" r="2" />
+  <rect x="2" y="6" width="20" height="12" rx="6" />
+</svg>
+
+
+
+                        <span>暗色模式</span>
+                    </li>
+                
+            </ol>
+        </li>
+    </ol>
+</aside>
+
+    <aside class="sidebar right-sidebar sticky">
+        
+            
+                
+    <section class="widget archives">
+        <div class="widget-icon">
+            <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-hash" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <path stroke="none" d="M0 0h24v24H0z"/>
+  <line x1="5" y1="9" x2="19" y2="9" />
+  <line x1="5" y1="15" x2="19" y2="15" />
+  <line x1="11" y1="4" x2="7" y2="20" />
+  <line x1="17" y1="4" x2="13" y2="20" />
+</svg>
+
+
+
+        </div>
+        <h2 class="widget-title section-title">目录</h2>
+        
+        <div class="widget--toc">
+            <nav class="toc-nav" id="TableOfContents">
+                
+  <ul>
+    <li><a href="#问题背景">问题背景</a></li>
+    <li><a href="#故障现象">故障现象</a></li>
+    <li><a href="#排查过程">排查过程</a></li>
+    <li><a href="#解决方案">解决方案</a></li>
+    <li><a href="#根因分析">根因分析</a></li>
+    <li><a href="#预防措施">预防措施</a></li>
+    <li><a href="#总结">总结</a></li>
+    <li><a href="#延伸阅读">延伸阅读</a></li>
+  </ul>
+
+            </nav>
+        </div>
+    </section>
+
+            
+        
+    </aside>
+
+
+            <main class="main full-width">
+    <article class="main-article">
+    <header class="article-header">
+
+    <div class="article-details">
+    
+    <header class="article-category">
+        
+            
+            
+            
+            <a href="/categories/python/" style="background-color: hsl(31, 60%, 84%); color: hsl(31, 60%, 15%);">
+                Python
+            </a>
+        
+    </header>
+    
+
+    <div class="article-title-wrapper">
+        <h2 class="article-title">
+            <a href="/posts/0577b8ab/">ORM 逐条查关联：列表页打出上千条 SQL</a>
+        </h2>
+    
+        
+        <h3 class="article-subtitle">
+            订单列表加了三列关联数据后数据库 CPU 冲到 90%，接口 P99 从 120ms 涨到 1.9s；ORM 懒加载逐条查询，改预取与聚合后单请求 SQL 降到 12 条。
+        </h3>
+        
+    </div>
+
+    
+    
+    
+    
+    
+    
+    
+    <footer class="article-meta">
+        
+            <div class="inline-meta">
+                
+                    <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-calendar-time" width="56" height="56" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <path stroke="none" d="M0 0h24v24H0z"/>
+  <path d="M11.795 21h-6.795a2 2 0 0 1 -2 -2v-12a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v4" />
+  <circle cx="18" cy="18" r="4" />
+  <path d="M15 3v4" />
+  <path d="M7 3v4" />
+  <path d="M3 11h16" />
+  <path d="M18 16.496v1.504l1 1" />
+</svg>
+                    <time class="article-time--published" datetime='2026-12-03T09:00:00&#43;08:00'>2026年12月3日星期四</time>
+                
+
+                
+                    <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-clock" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <path stroke="none" d="M0 0h24v24H0z"/>
+  <circle cx="12" cy="12" r="9" />
+  <polyline points="12 7 12 12 15 15" />
+</svg>
+
+
+
+                    <time class="article-time--reading">
+                        阅读时长: 5 分钟
+                    </time>
+                
+            </div>
+        
+
+        
+
+        
+    </footer>
+    
+</div>
+
+</header>
+
+    
+    <aside class="article-toc">
+        <details>
+            <summary>
+                <div class="article-toc-title">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="icon icon-tabler icons-tabler-outline icon-tabler-chevron-right"><path stroke="none" d="M0 0h24v24H0z" fill="none"/><path d="M9 6l6 6l-6 6" /></svg>
+                    <span>目录</span>
+                </div>
+            </summary>
+            <nav class="toc-nav">
+                
+  <ul>
+    <li><a href="#问题背景">问题背景</a></li>
+    <li><a href="#故障现象">故障现象</a></li>
+    <li><a href="#排查过程">排查过程</a></li>
+    <li><a href="#解决方案">解决方案</a></li>
+    <li><a href="#根因分析">根因分析</a></li>
+    <li><a href="#预防措施">预防措施</a></li>
+    <li><a href="#总结">总结</a></li>
+    <li><a href="#延伸阅读">延伸阅读</a></li>
+  </ul>
+
+            </nav>
+        </details>
+    </aside>
+    
+
+    <section class="article-content">
+    
+    
+    <h2 id="问题背景"><a href="#%e9%97%ae%e9%a2%98%e8%83%8c%e6%99%af" class="header-anchor"></a>问题背景
+</h2><p>订单中台用 Django 4.2 + DRF，数据库是 PostgreSQL 14，订单列表页每页 20 条。这个接口跑了两年，P99 一直在 120ms 左右，数据库 CPU 稳定在 25%，属于没人关注但一直很稳的那种接口。</p>
+<p>产品提了个小需求：列表里再加三列——客户名称、商品件数、最新物流状态。开发评估「就是序列化器里多取三个字段」，半天改完，测试环境点了两下没问题，当晚随版本发了出去。</p>
+<h2 id="故障现象"><a href="#%e6%95%85%e9%9a%9c%e7%8e%b0%e8%b1%a1" class="header-anchor"></a>故障现象
+</h2><p>上线十分钟后数据库告警：CPU 从 25% 冲到 90% 以上，活跃连接从 40 涨到 160，应用侧接口 P99 从 120ms 涨到 1.9s，部分请求直接 504。列表页是运营和客服的高频入口，平时二十来个人轮流刷新，并发一上来，放大效应更明显。</p>
+<p>奇怪的是 QPS 并没有上涨，页面访问量和平时一样；慢查询日志里也几乎找不到超过 200ms 的语句，DB 侧看起来「每条 SQL 都很快」。值班同事第一反应是连接池或网络问题，查了一圈没有结论。</p>
+<p>更迷惑的是，只要不打开这个列表页，数据库立刻恢复正常；一刷新页面，CPU 曲线就跟着往上走。问题被锁定在这个接口，但「没有慢 SQL」这个事实让方向一直偏着。</p>
+<h2 id="排查过程"><a href="#%e6%8e%92%e6%9f%a5%e8%bf%87%e7%a8%8b" class="header-anchor"></a>排查过程
+</h2><p>第一步看数据库整体指标。<code>pg_stat_database</code> 显示每秒查询数从 3 千涨到 12 万，是原来的四十倍；而单条语句的平均耗时反而下降了。这说明不是某条 SQL 变慢，而是 SQL 条数爆炸。同时确认应用侧 CPU 只有 30%，没有 GC 停顿，连接池等待时间为零，「应用变慢」这条线也可以排除。</p>
+<p>第二步按调用次数排序。<code>pg_stat_statements</code> 里排在前面的全是简单语句：<code>SELECT ... FROM customer WHERE id = $1</code> 每秒四万次，<code>SELECT COUNT(*) FROM order_item WHERE order_id = $1</code> 每秒两万次，还有一条查物流轨迹的语句每秒十几万次。每一条单独看都是索引命中、耗时不到 1ms，但它们的 <code>total_exec_time</code> 加起来占了数据库总耗时的 85%——是次数把总时间撑起来的。</p>
+<p>第三步回到应用侧数 SQL。因为生产环境不能开 DEBUG，用 <code>connection.execute_wrapper</code> 临时挂了一个计数器，按请求汇总后打印：一个列表请求产生了 180 多条 SQL，20 条订单平均每条带出 9 条关联查询。</p>
+<p>第四步定位代码。序列化器里三个新字段分别写了 <code>obj.customer.name</code>、<code>obj.items.count()</code>、<code>obj.shipment.latest_track</code>：第一个触发客户表懒加载，第二个每次发一条 COUNT，第三个先查物流单再查轨迹。DRF 是逐对象序列化的，每个对象的每个字段都会走一遍方法，20 条订单就把这套动作重复了 20 遍；<code>count()</code> 在 Django 里也不是读属性，而是实打实发一条聚合 SQL。</p>
+<p>第五步本地复现。造 20 条订单，用 <code>assertNumQueries</code> 打印实际条数，183 条，与线上采样一致；把三列去掉再跑，12 条。再把查询集换回上一个版本对照，同样 20 条数据依旧只有 12 条 SQL——说明与数据规模无关，只跟新增字段有关，差异完全对得上。</p>
+<h2 id="解决方案"><a href="#%e8%a7%a3%e5%86%b3%e6%96%b9%e6%a1%88" class="header-anchor"></a>解决方案
+</h2><ol>
+<li><strong>一次性预取</strong>：查询集加 <code>select_related('customer')</code> 处理一对一/多对一，<code>prefetch_related('items', 'shipments__tracks')</code> 批量取明细，把 N 次查询压成固定几次。</li>
+<li><strong>聚合代替计数</strong>：<code>items.count()</code> 改成 <code>annotate(item_count=Count('items'))</code>，一条 GROUP BY 就够，不再逐行 COUNT。</li>
+<li><strong>序列化器只读预取结果</strong>：<code>SerializerMethodField</code> 里禁止再发查询，最新物流状态直接从预取的轨迹列表里取，不再调用 <code>latest()</code>。</li>
+<li><strong>加查询预算</strong>：测试用 <code>assertNumQueries(12)</code> 锁死上限；生产用 <code>execute_wrapper</code> 采样，单请求超过 50 条即上报，按接口维度看分布。</li>
+<li><strong>验证</strong>：单请求 SQL 从 183 条降到 12 条，P99 回到 190ms，数据库 CPU 回落到 25%，活跃连接回到 45 左右；压测 500 QPS 下指标平稳。</li>
+</ol>
+<h2 id="根因分析"><a href="#%e6%a0%b9%e5%9b%a0%e5%88%86%e6%9e%90" class="header-anchor"></a>根因分析
+</h2><p>ORM 的懒加载默认是「用到才查」，这在单对象场景很优雅，在列表场景就是 N+1。这类写法在详情接口里完全无害，放到列表里才变成乘法。DRF 逐对象序列化又把这个模式放大了一遍：20 条记录不是一次查询，而是 20 次乘以字段数。</p>
+<p><code>count()</code> 和 <code>latest()</code> 这类方法看起来像读属性，实际每次都发 SQL，这是最容易误判的地方——代码里没有任何「查询」的字样，评审时也就滑过去了。</p>
+<p>监控的盲区在于只盯慢查询和平均耗时。这次每条 SQL 都很快，慢日志自然是空的；真正该看的是「次数 × 并发」。开发库只有几十条数据，N+1 也就是几十毫秒，测试环境根本暴露不出来。</p>
+<p>预取也不是银弹：<code>prefetch_related</code> 和 <code>annotate</code> 作用在同一关联上时会多一次查询，但那是常数，不再随行数增长；真正要消除的是「每行一次」这个乘法。</p>
+<h2 id="预防措施"><a href="#%e9%a2%84%e9%98%b2%e6%8e%aa%e6%96%bd" class="header-anchor"></a>预防措施
+</h2><ul>
+<li><strong>查询预算入契约</strong>：每个列表接口定义 SQL 条数上限，写进测试用例，超了 CI 直接红。</li>
+<li><strong>评审清单</strong>：序列化器里出现 <code>obj.外键.字段</code>、<code>.count()</code>、<code>.latest()</code>、<code>.exists()</code> 必须说明是否已预取。</li>
+<li><strong>生产可观测</strong>：按接口统计单请求 SQL 条数与总 QPS，和延迟放在同一张面板上，次数异常比延迟更早暴露问题。</li>
+<li><strong>压测数据量</strong>：性能测试的数据规模要接近生产，几十条数据的压测对 N+1 没有意义。</li>
+<li><strong>变更评估</strong>：列表类接口新增字段时，先估算每条记录的查询成本，再决定值不值得加。</li>
+<li><strong>告警口径</strong>：数据库告警除了 CPU 和慢查询，加一条「QPS 相对基线突增」的规则。</li>
+</ul>
+<h2 id="总结"><a href="#%e6%80%bb%e7%bb%93" class="header-anchor"></a>总结
+</h2><p>数据库被打满，不一定是有慢 SQL，也可能是大量「快 SQL」乘上并发。单条 1ms 的查询，乘以每请求 180 条、再乘以几百并发，足够把一台库压到 90%。</p>
+<p>排查这类问题，先看次数再看耗时：慢日志空着而 QPS 暴涨，基本就是 N+1 的形状。把查询条数当成接口契约的一部分，比事后翻慢日志省事得多。</p>
+<h2 id="延伸阅读"><a href="#%e5%bb%b6%e4%bc%b8%e9%98%85%e8%af%bb" class="header-anchor"></a>延伸阅读
+</h2><ul>
+<li><a class="link" href="/posts/3f0a587c/" >Full GC 频发：接口 P99 为何周期性飙升？</a></li>
+<li><a class="link" href="/posts/d1547119/" >历史表无人清理：Zabbix 库涨到 1.6TB</a></li>
+<li><a class="link" href="/posts/d5be3b26/" >requests 连接池耗尽：ConnectionError</a></li>
+</ul>
+
+</section>
+
+
+    <footer class="article-meta article-footer">
+    
+    <section class="article-tags">
+        
+            <a href="/tags/django-orm/">Django ORM</a>
+        
+            <a href="/tags/n&#43;1-%E6%9F%A5%E8%AF%A2/">N&#43;1 查询</a>
+        
+            <a href="/tags/select_related/">Select_related</a>
+        
+            <a href="/tags/postgresql/">PostgreSQL</a>
+        
+            <a href="/tags/%E6%9F%A5%E8%AF%A2%E9%A2%84%E7%AE%97/">查询预算</a>
+        
+    </section>
+
+
+    </footer>
+
+
+    
+</article>
+
+    
+
+    
+
+
+
+
+<aside>
+    <h2 class="section-title">相关文章</h2>
+    <div class="subsection-list">
+        <div class="article-list--tile">
+            
+                
+<article class="">
+    <a href="/posts/b1c93f57/">
+        
+
+        <div class="article-details">
+            <h2 class="article-title">长事务阻断 autovacuum：PG 表膨胀</h2>
+        </div>
+    </a>
+</article>
+            
+        </div>
+    </div>
+</aside>
+
+
+     
+    
+        
+
+        <div class="disqus-container">
+    
+</div>
+
+<style>
+    .disqus-container {
+        background-color: var(--card-background);
+        border-radius: var(--card-border-radius);
+        box-shadow: var(--shadow-l1);
+        padding: var(--card-padding);
+    }
+</style>
+
+<script>
+    window.addEventListener('onColorSchemeChange', (e) => {
+        if (typeof DISQUS == 'object') {
+            DISQUS.reset({
+                reload: true
+            });
+        }
+    })
+</script>
+
+    
+
+    <footer class="site-footer">
+    <section class="copyright">
+        &copy; 
+        
+            2020 - 
+        
+        2026 Zero Day Notes
+    </section>
+    
+    <section class="powerby">
+        使用 <a href="https://gohugo.io/" target="_blank" rel="noopener">Hugo</a> 构建 <br />
+        主题 <b><a href="https://github.com/CaiJimmy/hugo-theme-stack" target="_blank" rel="noopener" data-version="4.0.3">Stack</a></b> 由 <a href="https://jimmycai.com" target="_blank" rel="noopener">Jimmy</a> 设计
+    </section>
+</footer>
+
+
+    
+
+
+
+<script type="module">
+    import gallery from '\/ts\/gallery.js';
+
+    const articleContent = document.querySelector('.article-content');
+    const shouldLoad = articleContent && (articleContent.querySelectorAll('figure').length > 0 || articleContent.querySelectorAll('img.gallery-image').length > 0);
+    
+    if (shouldLoad) {
+        gallery(articleContent);
+
+        const PhotoSwipeLightbox = (await import("https:\/\/cdn.jsdelivr.net\/npm\/photoswipe@5.4.4\/dist\/photoswipe-lightbox.esm.min.js")).default;
+        const styleHref = "https:\/\/cdn.jsdelivr.net\/npm\/photoswipe@5.4.4\/dist\/photoswipe.css";
+
+        const styleTag = document.createElement('link');
+        styleTag.rel = 'stylesheet';
+        styleTag.href = styleHref;
+        document.head.appendChild(styleTag);
+
+        const lightbox = new PhotoSwipeLightbox({
+            gallerySelector: '.article-content',
+            childSelector: 'figure a.image-link',
+            pswpModule: () => import("https:\/\/cdn.jsdelivr.net\/npm\/photoswipe@5.4.4\/dist\/photoswipe.esm.min.js")
+        });
+        lightbox.init();
+    }
+</script>
+
+    
+
+            </main>
+        </div>
+        
+<script type="text/javascript" src="/ts/main.f856840516f7c2ad1769a8f5937e3d08d6cb386e2cd2dd025ae696e0ff207958.js" defer></script>
+
+
+    </body>
+</html>

@@ -2,6 +2,39 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
   xmlns:xhtml="http://www.w3.org/1999/xhtml">
   <url>
+    <loc>https://blog.5772447.xyz/tags/django-orm/</loc>
+    <lastmod>2026-12-03T09:00:00+08:00</lastmod>
+  </url><url>
+    <loc>https://blog.5772447.xyz/tags/n&#43;1-%E6%9F%A5%E8%AF%A2/</loc>
+    <lastmod>2026-12-03T09:00:00+08:00</lastmod>
+  </url><url>
+    <loc>https://blog.5772447.xyz/posts/0577b8ab/</loc>
+    <lastmod>2026-12-03T09:00:00+08:00</lastmod>
+  </url><url>
+    <loc>https://blog.5772447.xyz/tags/postgresql/</loc>
+    <lastmod>2026-12-03T09:00:00+08:00</lastmod>
+  </url><url>
+    <loc>https://blog.5772447.xyz/post/</loc>
+    <lastmod>2026-12-03T09:00:00+08:00</lastmod>
+  </url><url>
+    <loc>https://blog.5772447.xyz/categories/python/</loc>
+    <lastmod>2026-12-03T09:00:00+08:00</lastmod>
+  </url><url>
+    <loc>https://blog.5772447.xyz/tags/select_related/</loc>
+    <lastmod>2026-12-03T09:00:00+08:00</lastmod>
+  </url><url>
+    <loc>https://blog.5772447.xyz/</loc>
+    <lastmod>2026-12-03T09:00:00+08:00</lastmod>
+  </url><url>
+    <loc>https://blog.5772447.xyz/tags/</loc>
+    <lastmod>2026-12-03T09:00:00+08:00</lastmod>
+  </url><url>
+    <loc>https://blog.5772447.xyz/tags/%E6%9F%A5%E8%AF%A2%E9%A2%84%E7%AE%97/</loc>
+    <lastmod>2026-12-03T09:00:00+08:00</lastmod>
+  </url><url>
+    <loc>https://blog.5772447.xyz/categories/</loc>
+    <lastmod>2026-12-03T09:00:00+08:00</lastmod>
+  </url><url>
     <loc>https://blog.5772447.xyz/tags/cortex-m7/</loc>
     <lastmod>2026-12-02T09:00:00+08:00</lastmod>
   </url><url>
@@ -14,19 +47,7 @@
     <loc>https://blog.5772447.xyz/posts/7daf2ecb/</loc>
     <lastmod>2026-12-02T09:00:00+08:00</lastmod>
   </url><url>
-    <loc>https://blog.5772447.xyz/post/</loc>
-    <lastmod>2026-12-02T09:00:00+08:00</lastmod>
-  </url><url>
     <loc>https://blog.5772447.xyz/tags/stm32h7/</loc>
-    <lastmod>2026-12-02T09:00:00+08:00</lastmod>
-  </url><url>
-    <loc>https://blog.5772447.xyz/</loc>
-    <lastmod>2026-12-02T09:00:00+08:00</lastmod>
-  </url><url>
-    <loc>https://blog.5772447.xyz/tags/</loc>
-    <lastmod>2026-12-02T09:00:00+08:00</lastmod>
-  </url><url>
-    <loc>https://blog.5772447.xyz/categories/</loc>
     <lastmod>2026-12-02T09:00:00+08:00</lastmod>
   </url><url>
     <loc>https://blog.5772447.xyz/tags/%E7%BC%93%E5%AD%98%E4%B8%80%E8%87%B4%E6%80%A7/</loc>
@@ -96,9 +117,6 @@
     <lastmod>2026-11-29T09:00:00+08:00</lastmod>
   </url><url>
     <loc>https://blog.5772447.xyz/tags/gunicorn/</loc>
-    <lastmod>2026-11-28T09:00:00+08:00</lastmod>
-  </url><url>
-    <loc>https://blog.5772447.xyz/categories/python/</loc>
     <lastmod>2026-11-28T09:00:00+08:00</lastmod>
   </url><url>
     <loc>https://blog.5772447.xyz/tags/python-logging/</loc>
@@ -1644,9 +1662,6 @@
     <lastmod>2026-10-31T12:00:00+08:00</lastmod>
   </url><url>
     <loc>https://blog.5772447.xyz/tags/nas/</loc>
-    <lastmod>2026-10-31T12:00:00+08:00</lastmod>
-  </url><url>
-    <loc>https://blog.5772447.xyz/tags/postgresql/</loc>
     <lastmod>2026-10-31T12:00:00+08:00</lastmod>
   </url><url>
     <loc>https://blog.5772447.xyz/tags/smb/</loc>
