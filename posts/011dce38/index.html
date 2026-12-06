@@ -1,0 +1,558 @@
+<!DOCTYPE html>
+<html lang="zh" dir="ltr">
+    <head><meta charset='utf-8'>
+<meta name='viewport' content='width=device-width, initial-scale=1'><meta name='description' content="一批笔记本随机卡死或蓝屏，事件 129 显示磁盘被重置，SMART 却全绿；PCIe 链路省电让 NVMe 唤醒超时，关闭 ASPM 后两周零复现。">
+<title>PCIe 省电掐断 NVMe：笔记本随机掉盘</title>
+
+
+<link rel="canonical" href="https://blog.5772447.xyz/posts/011dce38/">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Lato:wght@300;400;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lato:wght@300;400;700&display=swap">
+
+
+<link rel="stylesheet" href="/scss/style.min.59c5eb617b2b83358d0baf163162325d5249a2be44239b430beb29a87c1ddbe4.css"><meta property='og:title' content="PCIe 省电掐断 NVMe：笔记本随机掉盘">
+<meta property='og:description' content="一批笔记本随机卡死或蓝屏，事件 129 显示磁盘被重置，SMART 却全绿；PCIe 链路省电让 NVMe 唤醒超时，关闭 ASPM 后两周零复现。">
+<meta property='og:url' content='https://blog.5772447.xyz/posts/011dce38/'>
+<meta property='og:site_name' content='Zero Day Notes'>
+<meta property='og:type' content='article'><meta property='article:section' content='Post' /><meta property='article:tag' content='NVMe' /><meta property='article:tag' content='ASPM' /><meta property='article:tag' content='电源管理' /><meta property='article:tag' content='Event 129' /><meta property='article:tag' content='笔记本' /><meta property='article:published_time' content='2026-12-06T09:00:00&#43;08:00'/><meta property='article:modified_time' content='2026-12-06T09:00:00&#43;08:00'/>
+<meta name="twitter:title" content="PCIe 省电掐断 NVMe：笔记本随机掉盘">
+<meta name="twitter:description" content="一批笔记本随机卡死或蓝屏，事件 129 显示磁盘被重置，SMART 却全绿；PCIe 链路省电让 NVMe 唤醒超时，关闭 ASPM 后两周零复现。">
+    <link rel="shortcut icon" href="/img/favicon.png" />
+
+    </head>
+    <body class="
+    article-page
+    ">
+    <script>
+        (function() {
+            const colorSchemeKey = 'StackColorScheme';
+            if(!localStorage.getItem(colorSchemeKey)){
+                localStorage.setItem(colorSchemeKey, "auto");
+            }
+        })();
+    </script><script>
+    (function() {
+        const colorSchemeKey = 'StackColorScheme';
+        const colorSchemeItem = localStorage.getItem(colorSchemeKey);
+        const supportDarkMode = window.matchMedia('(prefers-color-scheme: dark)').matches === true;
+
+        if (colorSchemeItem == 'dark' || colorSchemeItem === 'auto' && supportDarkMode) {
+            
+
+            document.documentElement.dataset.scheme = 'dark';
+        } else {
+            document.documentElement.dataset.scheme = 'light';
+        }
+    })();
+</script>
+<div class="container main-container flex on-phone--column extended"><aside class="sidebar left-sidebar sticky ">
+    <button class="hamburger hamburger--spin" type="button" id="toggle-menu" aria-label="切换菜单">
+        <span class="hamburger-box">
+            <span class="hamburger-inner"></span>
+        </span>
+    </button>
+
+    <header>
+        <figure class="site-avatar">
+                <a href="/">
+                    <img src="/img/avatar.jpg" 
+                        width="300"
+                        height="300"
+                        class="site-logo"
+                        loading="lazy"
+                        alt="Avatar">
+                </a>
+                
+                    <span class="emoji">🛠️</span>
+                
+            </figure>
+        
+        
+        <div class="site-meta">
+            <h1 class="site-name"><a href="/">Zero Day Notes</a></h1>
+            <h2 class="site-description">IT 运维实战笔记</h2>
+        </div>
+    </header><ol class="menu-social">
+            
+                <li>
+                    <a 
+                        href='https://github.com/Maskbugzero'
+                        
+                        title="GitHub"
+                        rel="me"
+                    >
+                        
+                        
+                            <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-brand-github" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <path stroke="none" d="M0 0h24v24H0z" fill="none"/>
+  <path d="M9 19c-4.3 1.4 -4.3 -2.5 -6 -3m12 5v-3.5c0 -1 .1 -1.4 -.5 -2c2.8 -.3 5.5 -1.4 5.5 -6a4.6 4.6 0 0 0 -1.3 -3.2a4.2 4.2 0 0 0 -.1 -3.2s-1.1 -.3 -3.5 1.3a12.3 12.3 0 0 0 -6.2 0c-2.4 -1.6 -3.5 -1.3 -3.5 -1.3a4.2 4.2 0 0 0 -.1 3.2a4.6 4.6 0 0 0 -1.3 3.2c0 4.6 2.7 5.7 5.5 6c-.6 .6 -.6 1.2 -.5 2v3.5" />
+</svg>
+
+
+
+                        
+                    </a>
+                </li>
+            
+        </ol><ol class="menu" id="main-menu">
+        
+        
+        
+        <li >
+            <a href='/page/archives/' >
+                
+                    <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-archive" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <path stroke="none" d="M0 0h24v24H0z"/>
+  <rect x="3" y="4" width="18" height="4" rx="2" />
+  <path d="M5 8v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2v-10" />
+  <line x1="10" y1="12" x2="14" y2="12" />
+</svg>
+
+
+
+                
+                <span>归档</span>
+            </a>
+        </li>
+        
+        
+        <li >
+            <a href='/tags' >
+                
+                    <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-tag" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <path stroke="none" d="M0 0h24v24H0z"/>
+  <path d="M11 3L20 12a1.5 1.5 0 0 1 0 2L14 20a1.5 1.5 0 0 1 -2 0L3 11v-4a4 4 0 0 1 4 -4h4" />
+  <circle cx="9" cy="9" r="2" />
+</svg>
+
+
+
+                
+                <span>标签</span>
+            </a>
+        </li>
+        
+        
+        <li >
+            <a href='/categories' >
+                
+                    <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-hash" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <path stroke="none" d="M0 0h24v24H0z"/>
+  <line x1="5" y1="9" x2="19" y2="9" />
+  <line x1="5" y1="15" x2="19" y2="15" />
+  <line x1="11" y1="4" x2="7" y2="20" />
+  <line x1="17" y1="4" x2="13" y2="20" />
+</svg>
+
+
+
+                
+                <span>分类</span>
+            </a>
+        </li>
+        
+        
+        <li >
+            <a href='/about' >
+                
+                    <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-user" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <path stroke="none" d="M0 0h24v24H0z"/>
+  <circle cx="12" cy="7" r="4" />
+  <path d="M6 21v-2a4 4 0 0 1 4 -4h4a4 4 0 0 1 4 4v2" />
+</svg>
+
+
+
+                
+                <span>关于</span>
+            </a>
+        </li>
+        
+        <li class="menu-bottom-section">
+            <ol class="menu">
+
+                
+                    <li id="dark-mode-toggle">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-toggle-left" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <path stroke="none" d="M0 0h24v24H0z"/>
+  <circle cx="8" cy="12" r="2" />
+  <rect x="2" y="6" width="20" height="12" rx="6" />
+</svg>
+
+
+
+                        <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-toggle-right" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <path stroke="none" d="M0 0h24v24H0z"/>
+  <circle cx="16" cy="12" r="2" />
+  <rect x="2" y="6" width="20" height="12" rx="6" />
+</svg>
+
+
+
+                        <span>暗色模式</span>
+                    </li>
+                
+            </ol>
+        </li>
+    </ol>
+</aside>
+
+    <aside class="sidebar right-sidebar sticky">
+        
+            
+                
+    <section class="widget archives">
+        <div class="widget-icon">
+            <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-hash" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <path stroke="none" d="M0 0h24v24H0z"/>
+  <line x1="5" y1="9" x2="19" y2="9" />
+  <line x1="5" y1="15" x2="19" y2="15" />
+  <line x1="11" y1="4" x2="7" y2="20" />
+  <line x1="17" y1="4" x2="13" y2="20" />
+</svg>
+
+
+
+        </div>
+        <h2 class="widget-title section-title">目录</h2>
+        
+        <div class="widget--toc">
+            <nav class="toc-nav" id="TableOfContents">
+                
+  <ul>
+    <li><a href="#问题背景">问题背景</a></li>
+    <li><a href="#故障现象">故障现象</a></li>
+    <li><a href="#排查过程">排查过程</a></li>
+    <li><a href="#解决方案">解决方案</a></li>
+    <li><a href="#根因分析">根因分析</a></li>
+    <li><a href="#预防措施">预防措施</a></li>
+    <li><a href="#总结">总结</a></li>
+    <li><a href="#延伸阅读">延伸阅读</a></li>
+  </ul>
+
+            </nav>
+        </div>
+    </section>
+
+            
+        
+    </aside>
+
+
+            <main class="main full-width">
+    <article class="main-article">
+    <header class="article-header">
+
+    <div class="article-details">
+    
+    <header class="article-category">
+        
+            
+            
+            
+            <a href="/categories/%E6%A1%8C%E9%9D%A2%E8%BF%90%E7%BB%B4/" style="background-color: hsl(195, 60%, 84%); color: hsl(195, 60%, 15%);">
+                桌面运维
+            </a>
+        
+    </header>
+    
+
+    <div class="article-title-wrapper">
+        <h2 class="article-title">
+            <a href="/posts/011dce38/">PCIe 省电掐断 NVMe：笔记本随机掉盘</a>
+        </h2>
+    
+        
+        <h3 class="article-subtitle">
+            一批笔记本随机卡死或蓝屏，事件 129 显示磁盘被重置，SMART 却全绿；PCIe 链路省电让 NVMe 唤醒超时，关闭 ASPM 后两周零复现。
+        </h3>
+        
+    </div>
+
+    
+    
+    
+    
+    
+    
+    
+    <footer class="article-meta">
+        
+            <div class="inline-meta">
+                
+                    <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-calendar-time" width="56" height="56" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <path stroke="none" d="M0 0h24v24H0z"/>
+  <path d="M11.795 21h-6.795a2 2 0 0 1 -2 -2v-12a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v4" />
+  <circle cx="18" cy="18" r="4" />
+  <path d="M15 3v4" />
+  <path d="M7 3v4" />
+  <path d="M3 11h16" />
+  <path d="M18 16.496v1.504l1 1" />
+</svg>
+                    <time class="article-time--published" datetime='2026-12-06T09:00:00&#43;08:00'>2026年12月6日星期日</time>
+                
+
+                
+                    <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-clock" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <path stroke="none" d="M0 0h24v24H0z"/>
+  <circle cx="12" cy="12" r="9" />
+  <polyline points="12 7 12 12 15 15" />
+</svg>
+
+
+
+                    <time class="article-time--reading">
+                        阅读时长: 4 分钟
+                    </time>
+                
+            </div>
+        
+
+        
+
+        
+    </footer>
+    
+</div>
+
+</header>
+
+    
+    <aside class="article-toc">
+        <details>
+            <summary>
+                <div class="article-toc-title">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="icon icon-tabler icons-tabler-outline icon-tabler-chevron-right"><path stroke="none" d="M0 0h24v24H0z" fill="none"/><path d="M9 6l6 6l-6 6" /></svg>
+                    <span>目录</span>
+                </div>
+            </summary>
+            <nav class="toc-nav">
+                
+  <ul>
+    <li><a href="#问题背景">问题背景</a></li>
+    <li><a href="#故障现象">故障现象</a></li>
+    <li><a href="#排查过程">排查过程</a></li>
+    <li><a href="#解决方案">解决方案</a></li>
+    <li><a href="#根因分析">根因分析</a></li>
+    <li><a href="#预防措施">预防措施</a></li>
+    <li><a href="#总结">总结</a></li>
+    <li><a href="#延伸阅读">延伸阅读</a></li>
+  </ul>
+
+            </nav>
+        </details>
+    </aside>
+    
+
+    <section class="article-content">
+    
+    
+    <h2 id="问题背景"><a href="#%e9%97%ae%e9%a2%98%e8%83%8c%e6%99%af" class="header-anchor"></a>问题背景
+</h2><p>公司去年统一采购了一批开发笔记本，i7 加 1TB NVMe 固态，出厂 Windows 11，装的是同一套标准化镜像。这批机器大约六十台，分布在三个办公区，日常负载是编译、容器和浏览器多开。</p>
+<p>从今年秋天开始，陆续有同事反馈「电脑突然卡死，只能强制关机」，个别机器直接蓝屏重启。故障不集中、不规律，售后上门检测每次都说硬盘健康、系统正常，问题被当成偶发。</p>
+<h2 id="故障现象"><a href="#%e6%95%85%e9%9a%9c%e7%8e%b0%e8%b1%a1" class="header-anchor"></a>故障现象
+</h2><p>一周内收集到 7 次故障：4 次整机卡死（鼠标能动、点什么都没反应），3 次蓝屏重启，其中两次错误码是 <code>WHEA_UNCORRECTABLE_ERROR</code>、一次是 <code>KERNEL_DATA_INPAGE_ERROR</code>。卡死时风扇不转、机身不烫，CPU 和内存占用都不高。重启后一切正常，硬盘自检、系统日志都没有明显异常。</p>
+<p>事件查看器里能挖到线索：System 日志中有多次 <code>Event ID 129, source: storahci</code>，内容为 <code>Reset to device, \Device\RaidPort0, was issued</code>，还有配套的 <code>Event ID 153</code>（对某个逻辑块的 I/O 操作被重试）。也就是说，操作系统认为磁盘「失联又回来」，主动做了一次设备重置。</p>
+<p>但 CrystalDiskInfo 显示健康度 100%，通电次数、写入量都正常，没有任何重分配扇区。硬盘像是好的，系统却认为它掉过线。</p>
+<h2 id="排查过程"><a href="#%e6%8e%92%e6%9f%a5%e8%bf%87%e7%a8%8b" class="header-anchor"></a>排查过程
+</h2><p>第一步排除单盘故障。把两台反复出问题的机器换上新硬盘，一周内依旧复现；把可疑的盘装到台式机上连续跑压力测试，反而一次都没掉。问题跟着机型走，不跟着盘走。</p>
+<p>第二步看固件与驱动。NVMe 固件已经是厂商最新版，存储控制器驱动也是 OEM 推荐版本；把驱动回退到上一个版本同样复现，重装系统、换镜像版本也都试过，现象不变。</p>
+<p>第三步找时间规律。翻事件时间戳发现，故障多发生在「空闲一段时间后」或「合盖唤醒后」；连续编译、拷大文件时反而稳定。电池供电时出现频率更高，插电时明显少。这条规律把方向指向了电源状态切换。</p>
+<p>第四步查电源计划。<code>powercfg /q</code> 展开当前方案，看到「PCI Express → 链接状态电源管理」设置为「最大电源节省」，电池和市电都是。这个选项控制 PCIe 链路的 ASPM，允许设备进入 L1/L1.2 深度低功耗状态。</p>
+<p>第五步做对照实验。选 15 台同型号机器分两组，一组用组策略把该选项改为「关闭」，另一组保持默认，观察两周：</p>
+<div class="table-wrapper"><table>
+  <thead>
+      <tr>
+          <th>分组</th>
+          <th>设置</th>
+          <th>两周内 Event 129 次数</th>
+          <th>故障次数</th>
+      </tr>
+  </thead>
+  <tbody>
+      <tr>
+          <td>10 台</td>
+          <td>PCIe 省电关闭</td>
+          <td>0</td>
+          <td>0</td>
+      </tr>
+      <tr>
+          <td>5 台</td>
+          <td>保持最大电源节省</td>
+          <td>19</td>
+          <td>3</td>
+      </tr>
+  </tbody>
+</table></div>
+<p>第六步确认机理。NVMe 在 L1.2 下几乎断电，唤醒需要固定时间；某些盘与平台组合的唤醒延迟超过驱动容忍值，控制器判定超时，走设备重置流程。重置期间读写挂起，上层应用要么卡死，要么触发 WHEA 蓝屏。盘的固件和主控都没坏，坏的是「省电与唤醒的时序契约」。</p>
+<h2 id="解决方案"><a href="#%e8%a7%a3%e5%86%b3%e6%96%b9%e6%a1%88" class="header-anchor"></a>解决方案
+</h2><ol>
+<li><strong>统一电源基线</strong>：通过组策略把「PCI Express 链接状态电源管理」设为关闭（至少电池模式关闭），随机镜像内置，不再依赖用户手动设置。代价是待机功耗略升，换来的是不再随机掉盘。</li>
+<li><strong>BIOS 侧确认</strong>：把 ASPM 从 Auto 改为关闭或仅 L0s，升级到厂商最新 BIOS；同一机型统一固件版本。</li>
+<li><strong>兼容性验证</strong>：对在用 SSD 型号做待机唤醒压力测试（循环睡眠/唤醒 200 次），把通过的型号写进采购白名单。</li>
+<li><strong>终端健康监控</strong>：把 Event 129/153 计数纳入终端管理平台，单机一周出现两次即自动工单，不再等用户报修。</li>
+<li><strong>验证</strong>：30 台样本运行两周，Event 129 归零；续航实测下降 1% 到 3%，可接受。</li>
+</ol>
+<h2 id="根因分析"><a href="#%e6%a0%b9%e5%9b%a0%e5%88%86%e6%9e%90" class="header-anchor"></a>根因分析
+</h2><p><code>Event 129</code> 的含义不是「硬盘坏了」，而是「存储控制器对设备做了重置」。触发重置的原因可以是盘、线、控制器，也可以是链路电源状态。这次是最后一种：PCIe ASPM 让 NVMe 进入深度低功耗，唤醒超时后被驱动重置。</p>
+<p>为什么售后检测不出：SMART 记录的是介质层面的健康度，链路电源状态导致的超时不会留下坏块，也不会增加重分配计数。售后换盘、重装系统都无效，是因为他们验证的是介质，出问题的却是链路。盘在压力测试下持续活跃、根本不进低功耗，自然也不会复现。</p>
+<p>为什么现在才出现：新一批机型的平台默认电源策略更激进，加上某型号 SSD 的固件对 L1.2 唤醒时序敏感，两个「各自合规」的默认值组合在一起就出了问题。</p>
+<h2 id="预防措施"><a href="#%e9%a2%84%e9%98%b2%e6%8e%aa%e6%96%bd" class="header-anchor"></a>预防措施
+</h2><ul>
+<li><strong>机型基线</strong>：新机型入网前做「空闲—唤醒—负载」三段测试，电源策略、固件、驱动一起验证，不只跑压力测试。</li>
+<li><strong>镜像固化</strong>：电源计划、PCIe 设置、存储驱动版本写进标准镜像，避免逐台手调造成漂移。</li>
+<li><strong>事件驱动巡检</strong>：定期采集终端 System 日志中的 129/153/7 等存储事件，按机型聚合，异常集中就提前干预。</li>
+<li><strong>采购白名单</strong>：SSD 型号与固件版本纳入兼容性清单，换料必须重新验证。</li>
+<li><strong>故障归因模板</strong>：遇到「随机卡死/蓝屏」先看事件 ID 和时间规律，不要一上来就换硬件。</li>
+</ul>
+<h2 id="总结"><a href="#%e6%80%bb%e7%bb%93" class="header-anchor"></a>总结
+</h2><p>硬盘健康度 100%，系统照样可能认为它掉线。<code>Event 129</code> 是「设备被重置」的结果，不是原因；原因要从链路、电源、驱动、固件里找。</p>
+<p>排查随机故障，最有价值的不是单次日志，而是时间规律和对照实验。把「什么时候发生」和「改了什么就不发生」对上，比换多少块盘都有效。</p>
+<h2 id="延伸阅读"><a href="#%e5%bb%b6%e4%bc%b8%e9%98%85%e8%af%bb" class="header-anchor"></a>延伸阅读
+</h2><ul>
+<li><a class="link" href="/posts/acc916d2/" >组件存储损坏：补丁装到 99% 就回滚</a></li>
+<li><a class="link" href="/posts/c15d3195/" >索引库膨胀：SearchIndexer 拖满系统盘</a></li>
+<li><a class="link" href="/posts/5a0f78a3/" >S0 待机被网卡唤醒：笔记本合盖后持续掉电</a></li>
+</ul>
+
+</section>
+
+
+    <footer class="article-meta article-footer">
+    
+    <section class="article-tags">
+        
+            <a href="/tags/nvme/">NVMe</a>
+        
+            <a href="/tags/aspm/">ASPM</a>
+        
+            <a href="/tags/%E7%94%B5%E6%BA%90%E7%AE%A1%E7%90%86/">电源管理</a>
+        
+            <a href="/tags/event-129/">Event 129</a>
+        
+            <a href="/tags/%E7%AC%94%E8%AE%B0%E6%9C%AC/">笔记本</a>
+        
+    </section>
+
+
+    </footer>
+
+
+    
+</article>
+
+    
+
+    
+
+
+
+
+<aside>
+    <h2 class="section-title">相关文章</h2>
+    <div class="subsection-list">
+        <div class="article-list--tile">
+            
+                
+<article class="">
+    <a href="/posts/6d0ad74e/">
+        
+
+        <div class="article-details">
+            <h2 class="article-title">终端休眠后无法唤醒：快速启动与网卡唤醒冲突</h2>
+        </div>
+    </a>
+</article>
+            
+        </div>
+    </div>
+</aside>
+
+
+     
+    
+        
+
+        <div class="disqus-container">
+    
+</div>
+
+<style>
+    .disqus-container {
+        background-color: var(--card-background);
+        border-radius: var(--card-border-radius);
+        box-shadow: var(--shadow-l1);
+        padding: var(--card-padding);
+    }
+</style>
+
+<script>
+    window.addEventListener('onColorSchemeChange', (e) => {
+        if (typeof DISQUS == 'object') {
+            DISQUS.reset({
+                reload: true
+            });
+        }
+    })
+</script>
+
+    
+
+    <footer class="site-footer">
+    <section class="copyright">
+        &copy; 
+        
+            2020 - 
+        
+        2026 Zero Day Notes
+    </section>
+    
+    <section class="powerby">
+        使用 <a href="https://gohugo.io/" target="_blank" rel="noopener">Hugo</a> 构建 <br />
+        主题 <b><a href="https://github.com/CaiJimmy/hugo-theme-stack" target="_blank" rel="noopener" data-version="4.0.3">Stack</a></b> 由 <a href="https://jimmycai.com" target="_blank" rel="noopener">Jimmy</a> 设计
+    </section>
+</footer>
+
+
+    
+
+
+
+<script type="module">
+    import gallery from '\/ts\/gallery.js';
+
+    const articleContent = document.querySelector('.article-content');
+    const shouldLoad = articleContent && (articleContent.querySelectorAll('figure').length > 0 || articleContent.querySelectorAll('img.gallery-image').length > 0);
+    
+    if (shouldLoad) {
+        gallery(articleContent);
+
+        const PhotoSwipeLightbox = (await import("https:\/\/cdn.jsdelivr.net\/npm\/photoswipe@5.4.4\/dist\/photoswipe-lightbox.esm.min.js")).default;
+        const styleHref = "https:\/\/cdn.jsdelivr.net\/npm\/photoswipe@5.4.4\/dist\/photoswipe.css";
+
+        const styleTag = document.createElement('link');
+        styleTag.rel = 'stylesheet';
+        styleTag.href = styleHref;
+        document.head.appendChild(styleTag);
+
+        const lightbox = new PhotoSwipeLightbox({
+            gallerySelector: '.article-content',
+            childSelector: 'figure a.image-link',
+            pswpModule: () => import("https:\/\/cdn.jsdelivr.net\/npm\/photoswipe@5.4.4\/dist\/photoswipe.esm.min.js")
+        });
+        lightbox.init();
+    }
+</script>
+
+    
+
+            </main>
+        </div>
+        
+<script type="text/javascript" src="/ts/main.f856840516f7c2ad1769a8f5937e3d08d6cb386e2cd2dd025ae696e0ff207958.js" defer></script>
+
+
+    </body>
+</html>
