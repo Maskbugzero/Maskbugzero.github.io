@@ -1,0 +1,545 @@
+<!DOCTYPE html>
+<html lang="zh" dir="ltr">
+    <head><meta charset='utf-8'>
+<meta name='viewport' content='width=device-width, initial-scale=1'><meta name='description' content="8 个副本只有一个在扛流量：Service 的 ClientIP 亲和经 SNAT 后源 IP 全相同，所有会话粘到同一 Pod；会话外置并关闭亲和后恢复均衡。">
+<title>会话粘在一个 Pod：负载为何总也分不均？</title>
+
+
+<link rel="canonical" href="https://blog.5772447.xyz/posts/d677a136/">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Lato:wght@300;400;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lato:wght@300;400;700&display=swap">
+
+
+<link rel="stylesheet" href="/scss/style.min.59c5eb617b2b83358d0baf163162325d5249a2be44239b430beb29a87c1ddbe4.css"><meta property='og:title' content="会话粘在一个 Pod：负载为何总也分不均？">
+<meta property='og:description' content="8 个副本只有一个在扛流量：Service 的 ClientIP 亲和经 SNAT 后源 IP 全相同，所有会话粘到同一 Pod；会话外置并关闭亲和后恢复均衡。">
+<meta property='og:url' content='https://blog.5772447.xyz/posts/d677a136/'>
+<meta property='og:site_name' content='Zero Day Notes'>
+<meta property='og:type' content='article'><meta property='article:section' content='Post' /><meta property='article:tag' content='sessionAffinity' /><meta property='article:tag' content='ClientIP' /><meta property='article:tag' content='SNAT' /><meta property='article:tag' content='Kubernetes Service' /><meta property='article:tag' content='负载均衡' /><meta property='article:published_time' content='2026-12-08T09:00:00&#43;08:00'/><meta property='article:modified_time' content='2026-12-08T09:00:00&#43;08:00'/>
+<meta name="twitter:title" content="会话粘在一个 Pod：负载为何总也分不均？">
+<meta name="twitter:description" content="8 个副本只有一个在扛流量：Service 的 ClientIP 亲和经 SNAT 后源 IP 全相同，所有会话粘到同一 Pod；会话外置并关闭亲和后恢复均衡。">
+    <link rel="shortcut icon" href="/img/favicon.png" />
+
+    </head>
+    <body class="
+    article-page
+    ">
+    <script>
+        (function() {
+            const colorSchemeKey = 'StackColorScheme';
+            if(!localStorage.getItem(colorSchemeKey)){
+                localStorage.setItem(colorSchemeKey, "auto");
+            }
+        })();
+    </script><script>
+    (function() {
+        const colorSchemeKey = 'StackColorScheme';
+        const colorSchemeItem = localStorage.getItem(colorSchemeKey);
+        const supportDarkMode = window.matchMedia('(prefers-color-scheme: dark)').matches === true;
+
+        if (colorSchemeItem == 'dark' || colorSchemeItem === 'auto' && supportDarkMode) {
+            
+
+            document.documentElement.dataset.scheme = 'dark';
+        } else {
+            document.documentElement.dataset.scheme = 'light';
+        }
+    })();
+</script>
+<div class="container main-container flex on-phone--column extended"><aside class="sidebar left-sidebar sticky ">
+    <button class="hamburger hamburger--spin" type="button" id="toggle-menu" aria-label="切换菜单">
+        <span class="hamburger-box">
+            <span class="hamburger-inner"></span>
+        </span>
+    </button>
+
+    <header>
+        <figure class="site-avatar">
+                <a href="/">
+                    <img src="/img/avatar.jpg" 
+                        width="300"
+                        height="300"
+                        class="site-logo"
+                        loading="lazy"
+                        alt="Avatar">
+                </a>
+                
+                    <span class="emoji">🛠️</span>
+                
+            </figure>
+        
+        
+        <div class="site-meta">
+            <h1 class="site-name"><a href="/">Zero Day Notes</a></h1>
+            <h2 class="site-description">IT 运维实战笔记</h2>
+        </div>
+    </header><ol class="menu-social">
+            
+                <li>
+                    <a 
+                        href='https://github.com/Maskbugzero'
+                        
+                        title="GitHub"
+                        rel="me"
+                    >
+                        
+                        
+                            <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-brand-github" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <path stroke="none" d="M0 0h24v24H0z" fill="none"/>
+  <path d="M9 19c-4.3 1.4 -4.3 -2.5 -6 -3m12 5v-3.5c0 -1 .1 -1.4 -.5 -2c2.8 -.3 5.5 -1.4 5.5 -6a4.6 4.6 0 0 0 -1.3 -3.2a4.2 4.2 0 0 0 -.1 -3.2s-1.1 -.3 -3.5 1.3a12.3 12.3 0 0 0 -6.2 0c-2.4 -1.6 -3.5 -1.3 -3.5 -1.3a4.2 4.2 0 0 0 -.1 3.2a4.6 4.6 0 0 0 -1.3 3.2c0 4.6 2.7 5.7 5.5 6c-.6 .6 -.6 1.2 -.5 2v3.5" />
+</svg>
+
+
+
+                        
+                    </a>
+                </li>
+            
+        </ol><ol class="menu" id="main-menu">
+        
+        
+        
+        <li >
+            <a href='/page/archives/' >
+                
+                    <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-archive" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <path stroke="none" d="M0 0h24v24H0z"/>
+  <rect x="3" y="4" width="18" height="4" rx="2" />
+  <path d="M5 8v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2v-10" />
+  <line x1="10" y1="12" x2="14" y2="12" />
+</svg>
+
+
+
+                
+                <span>归档</span>
+            </a>
+        </li>
+        
+        
+        <li >
+            <a href='/tags' >
+                
+                    <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-tag" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <path stroke="none" d="M0 0h24v24H0z"/>
+  <path d="M11 3L20 12a1.5 1.5 0 0 1 0 2L14 20a1.5 1.5 0 0 1 -2 0L3 11v-4a4 4 0 0 1 4 -4h4" />
+  <circle cx="9" cy="9" r="2" />
+</svg>
+
+
+
+                
+                <span>标签</span>
+            </a>
+        </li>
+        
+        
+        <li >
+            <a href='/categories' >
+                
+                    <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-hash" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <path stroke="none" d="M0 0h24v24H0z"/>
+  <line x1="5" y1="9" x2="19" y2="9" />
+  <line x1="5" y1="15" x2="19" y2="15" />
+  <line x1="11" y1="4" x2="7" y2="20" />
+  <line x1="17" y1="4" x2="13" y2="20" />
+</svg>
+
+
+
+                
+                <span>分类</span>
+            </a>
+        </li>
+        
+        
+        <li >
+            <a href='/about' >
+                
+                    <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-user" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <path stroke="none" d="M0 0h24v24H0z"/>
+  <circle cx="12" cy="7" r="4" />
+  <path d="M6 21v-2a4 4 0 0 1 4 -4h4a4 4 0 0 1 4 4v2" />
+</svg>
+
+
+
+                
+                <span>关于</span>
+            </a>
+        </li>
+        
+        <li class="menu-bottom-section">
+            <ol class="menu">
+
+                
+                    <li id="dark-mode-toggle">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-toggle-left" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <path stroke="none" d="M0 0h24v24H0z"/>
+  <circle cx="8" cy="12" r="2" />
+  <rect x="2" y="6" width="20" height="12" rx="6" />
+</svg>
+
+
+
+                        <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-toggle-right" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <path stroke="none" d="M0 0h24v24H0z"/>
+  <circle cx="16" cy="12" r="2" />
+  <rect x="2" y="6" width="20" height="12" rx="6" />
+</svg>
+
+
+
+                        <span>暗色模式</span>
+                    </li>
+                
+            </ol>
+        </li>
+    </ol>
+</aside>
+
+    <aside class="sidebar right-sidebar sticky">
+        
+            
+                
+    <section class="widget archives">
+        <div class="widget-icon">
+            <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-hash" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <path stroke="none" d="M0 0h24v24H0z"/>
+  <line x1="5" y1="9" x2="19" y2="9" />
+  <line x1="5" y1="15" x2="19" y2="15" />
+  <line x1="11" y1="4" x2="7" y2="20" />
+  <line x1="17" y1="4" x2="13" y2="20" />
+</svg>
+
+
+
+        </div>
+        <h2 class="widget-title section-title">目录</h2>
+        
+        <div class="widget--toc">
+            <nav class="toc-nav" id="TableOfContents">
+                
+  <ul>
+    <li><a href="#问题背景">问题背景</a></li>
+    <li><a href="#故障现象">故障现象</a></li>
+    <li><a href="#排查过程">排查过程</a></li>
+    <li><a href="#解决方案">解决方案</a></li>
+    <li><a href="#根因分析">根因分析</a></li>
+    <li><a href="#预防措施">预防措施</a></li>
+    <li><a href="#总结">总结</a></li>
+    <li><a href="#延伸阅读">延伸阅读</a></li>
+  </ul>
+
+            </nav>
+        </div>
+    </section>
+
+            
+        
+    </aside>
+
+
+            <main class="main full-width">
+    <article class="main-article">
+    <header class="article-header">
+
+    <div class="article-details">
+    
+    <header class="article-category">
+        
+            
+            
+            
+            <a href="/categories/%E5%AE%B9%E5%99%A8%E8%BF%90%E7%BB%B4/" style="background-color: hsl(274, 60%, 84%); color: hsl(274, 60%, 15%);">
+                容器运维
+            </a>
+        
+    </header>
+    
+
+    <div class="article-title-wrapper">
+        <h2 class="article-title">
+            <a href="/posts/d677a136/">会话粘在一个 Pod：负载为何总也分不均？</a>
+        </h2>
+    
+        
+        <h3 class="article-subtitle">
+            8 个副本只有一个在扛流量：Service 的 ClientIP 亲和经 SNAT 后源 IP 全相同，所有会话粘到同一 Pod；会话外置并关闭亲和后恢复均衡。
+        </h3>
+        
+    </div>
+
+    
+    
+    
+    
+    
+    
+    
+    <footer class="article-meta">
+        
+            <div class="inline-meta">
+                
+                    <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-calendar-time" width="56" height="56" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <path stroke="none" d="M0 0h24v24H0z"/>
+  <path d="M11.795 21h-6.795a2 2 0 0 1 -2 -2v-12a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v4" />
+  <circle cx="18" cy="18" r="4" />
+  <path d="M15 3v4" />
+  <path d="M7 3v4" />
+  <path d="M3 11h16" />
+  <path d="M18 16.496v1.504l1 1" />
+</svg>
+                    <time class="article-time--published" datetime='2026-12-08T09:00:00&#43;08:00'>2026年12月8日星期二</time>
+                
+
+                
+                    <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-clock" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <path stroke="none" d="M0 0h24v24H0z"/>
+  <circle cx="12" cy="12" r="9" />
+  <polyline points="12 7 12 12 15 15" />
+</svg>
+
+
+
+                    <time class="article-time--reading">
+                        阅读时长: 5 分钟
+                    </time>
+                
+            </div>
+        
+
+        
+
+        
+    </footer>
+    
+</div>
+
+</header>
+
+    
+    <aside class="article-toc">
+        <details>
+            <summary>
+                <div class="article-toc-title">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="icon icon-tabler icons-tabler-outline icon-tabler-chevron-right"><path stroke="none" d="M0 0h24v24H0z" fill="none"/><path d="M9 6l6 6l-6 6" /></svg>
+                    <span>目录</span>
+                </div>
+            </summary>
+            <nav class="toc-nav">
+                
+  <ul>
+    <li><a href="#问题背景">问题背景</a></li>
+    <li><a href="#故障现象">故障现象</a></li>
+    <li><a href="#排查过程">排查过程</a></li>
+    <li><a href="#解决方案">解决方案</a></li>
+    <li><a href="#根因分析">根因分析</a></li>
+    <li><a href="#预防措施">预防措施</a></li>
+    <li><a href="#总结">总结</a></li>
+    <li><a href="#延伸阅读">延伸阅读</a></li>
+  </ul>
+
+            </nav>
+        </details>
+    </aside>
+    
+
+    <section class="article-content">
+    
+    
+    <h2 id="问题背景"><a href="#%e9%97%ae%e9%a2%98%e8%83%8c%e6%99%af" class="header-anchor"></a>问题背景
+</h2><p>订单服务在 Kubernetes 上跑 8 个副本，Service 类型 ClusterIP，前面挂一层 Ingress 做统一入口。这个服务有个历史包袱：老版 App 把购物车和登录态放在进程内存里，用户切到别的副本就会「购物车空了」。</p>
+<p>当初为了兼容，给 Service 开了 <code>sessionAffinity: ClientIP</code>，超时设成 3 小时。上线后确实没人再反馈购物车丢失，这个配置就被当成了标准做法，后面几个有状态的服务也照着抄。</p>
+<h2 id="故障现象"><a href="#%e6%95%85%e9%9a%9c%e7%8e%b0%e8%b1%a1" class="header-anchor"></a>故障现象
+</h2><p>大促前压测，监控上出现明显的倾斜：8 个 Pod 里有一个 CPU 稳定在 780m 左右，其余都在 90m 上下；QPS 分布更夸张，最高的 620，最低的 40，相差十几倍。</p>
+<p>用户侧的感受是「时快时慢」：被粘到热门副本的请求排队，P99 从 180ms 涨到 1.2s；其余副本却基本空闲。新注册的用户也一样，第一次请求就大概率落到那个热门副本，和「老用户才有会话」没关系。更麻烦的是 HPA：它看的是平均 CPU，8 个副本平均下来只有 30% 出头，扩容阈值永远触发不了。</p>
+<p>一开始怀疑是 Ingress 的负载策略写错了，翻了配置是默认轮询；又怀疑副本之间性能不一致，对比节点规格、镜像版本、资源限制，全部相同。流量就是固执地往一个副本跑。</p>
+<h2 id="排查过程"><a href="#%e6%8e%92%e6%9f%a5%e8%bf%87%e7%a8%8b" class="header-anchor"></a>排查过程
+</h2><p>第一步统计每个 Pod 的请求量。<code>kubectl top pods</code> 和网关侧的按后端统计都指向同一个结论：流量不是随机倾斜，而是几乎全压在同一个副本上，其余副本只分到零头。</p>
+<p>第二步看 Service 配置。<code>kubectl get svc -o yaml</code> 里 <code>sessionAffinity: ClientIP</code>，<code>timeoutSeconds: 10800</code>。这解释了「粘」，但解释不了「为什么都粘到同一个」——按客户端 IP 做哈希，正常情况下应该均匀散开。</p>
+<p>第三步抓包看后端看到的源地址。在热门 Pod 上抓包，发现 TCP 源 IP 全是 <code>10.244.x.x</code>，不是用户的公网地址；再在另外两个副本上各抓一次，源地址同样是这一组节点网段，几乎没有分散到其它地址。也就是说，请求经过 Ingress 转发时做了 SNAT，后端看到的「客户端」其实是同一个网关地址。</p>
+<p>第四步把链路串起来。kube-proxy 的 ClientIP 亲和拿 TCP 源 IP 做哈希，所有请求的源 IP 都是同一个网关地址，哈希结果自然恒定——8 个副本全都「粘」在同一个后端上。affinity 的本意是「同一个用户找同一个副本」，实际变成了「所有用户找同一个副本」。</p>
+<p>第五步验证因果。临时把 Service 的 <code>sessionAffinity</code> 改成 None，滚动生效后立刻恢复均衡，8 个副本 QPS 方差降到 10% 以内；再把亲和加回去，倾斜在几分钟内重现。来回一次，结论确定。</p>
+<h2 id="解决方案"><a href="#%e8%a7%a3%e5%86%b3%e6%96%b9%e6%a1%88" class="header-anchor"></a>解决方案
+</h2><ol>
+<li><strong>会话外置</strong>：把购物车和登录态迁到 Redis，服务改成无状态，关闭 <code>sessionAffinity</code>。这是根治方案，也是后续弹性扩容的前提。</li>
+<li><strong>过渡期用应用层亲和</strong>：确实需要粘性时，用 Ingress 基于 Cookie 的一致性哈希，而不是 Service 的 ClientIP；Cookie 由网关注入，和源 IP 无关，SNAT 也不影响，扩容时会按比例重新分布而不是永久粘死。</li>
+<li><strong>保留真实源 IP</strong>：如果坚持用 ClientIP，需要整条链路透传客户端地址（PROXY protocol、<code>externalTrafficPolicy: Local</code> 配合直连），并确认每一跳都没有 SNAT；改造成本通常比方案 1 更高。</li>
+<li><strong>修正 HPA 指标</strong>：扩容判断改用最大 Pod CPU 或自定义 QPS 指标，避免平均值掩盖倾斜；否则即使修好亲和，扩容也会滞后。</li>
+<li><strong>验证</strong>：8 个副本 QPS 方差小于 10%，P99 回到 200ms 以内；并发登录、加购、下单流程不丢会话；扩容时新副本能分到流量。</li>
+</ol>
+<h2 id="根因分析"><a href="#%e6%a0%b9%e5%9b%a0%e5%88%86%e6%9e%90" class="header-anchor"></a>根因分析
+</h2><p>ClientIP 亲和的前提是「后端能看到客户端真实 IP」。这个前提在 ClusterIP 加 Ingress 的链路上不成立：请求经过 Ingress 转发时被 SNAT，后端只看到网关地址，所有用户共享同一个「客户端身份」。</p>
+<p>亲和算法本身没有错，错的是把它用在了看不到真实源 IP 的位置。更隐蔽的是它的「软」特性：亲和表按超时维护，只要那个副本还健康，流量就会一直粘着，不会因为负载高而自动迁移；超时设成 3 小时，意味着即使发现了倾斜，已建立的会话也要等很久才可能换副本，这段时间里那个副本一直是单点。于是倾斜既不会自愈，也不会被平均值型监控发现。</p>
+<p>再往深一层，是会话状态没有外置。只要会话还放在进程内存里，团队就会不断用「粘性」来绕过架构问题，而粘性又会引入新的单点和不均。</p>
+<h2 id="预防措施"><a href="#%e9%a2%84%e9%98%b2%e6%8e%aa%e6%96%bd" class="header-anchor"></a>预防措施
+</h2><ul>
+<li><strong>会话无状态化</strong>：新服务默认禁止把会话放进程内存，登录态、购物车统一放 Redis 或数据库。</li>
+<li><strong>亲和策略评审</strong>：使用 sessionAffinity 必须说明「后端能否看到真实 IP」，并在评审清单里核对链路上的 SNAT。</li>
+<li><strong>分布监控</strong>：对多副本服务采集 QPS/CPU 的方差或最大值占比，单副本超过 50% 即告警，不要只看平均值。</li>
+<li><strong>压测覆盖倾斜</strong>：压测不仅看总 QPS，还要看每个副本的分布；单机压测很容易掩盖亲和问题。</li>
+<li><strong>扩容指标</strong>：HPA 使用最大副本或业务指标，避免平均 CPU 造成「看起来不满」。</li>
+<li><strong>文档留痕</strong>：把「为什么开亲和、什么时候能关」写进服务说明，防止历史配置被无脑复制。</li>
+</ul>
+<h2 id="总结"><a href="#%e6%80%bb%e7%bb%93" class="header-anchor"></a>总结
+</h2><p>会话亲和不是负载均衡，它只是「按某个键把请求固定到一个后端」。当这个键（客户端 IP）被 SNAT 抹平，所有请求就会固定到同一个后端，均衡彻底失效。</p>
+<p>排查这类问题，先看分布，再看配置，最后抓包确认真实源地址。看到「所有流量都去一个 Pod」，优先怀疑亲和键失效，而不是副本性能不均。</p>
+<h2 id="延伸阅读"><a href="#%e5%bb%b6%e4%bc%b8%e9%98%85%e8%af%bb" class="header-anchor"></a>延伸阅读
+</h2><ul>
+<li><a class="link" href="/posts/bd44d3f1/" >NodePort 配 Local：无 Pod 节点直接丢包</a></li>
+<li><a class="link" href="/posts/742c1c67/" >cgroup CPU 节流：容器延迟周期性抖动</a></li>
+<li><a class="link" href="/posts/e5401fe9/" >maxUnavailable 100%：发版时服务归零</a></li>
+</ul>
+
+</section>
+
+
+    <footer class="article-meta article-footer">
+    
+    <section class="article-tags">
+        
+            <a href="/tags/sessionaffinity/">SessionAffinity</a>
+        
+            <a href="/tags/clientip/">ClientIP</a>
+        
+            <a href="/tags/snat/">SNAT</a>
+        
+            <a href="/tags/kubernetes-service/">Kubernetes Service</a>
+        
+            <a href="/tags/%E8%B4%9F%E8%BD%BD%E5%9D%87%E8%A1%A1/">负载均衡</a>
+        
+    </section>
+
+
+    </footer>
+
+
+    
+</article>
+
+    
+
+    
+
+
+
+
+<aside>
+    <h2 class="section-title">相关文章</h2>
+    <div class="subsection-list">
+        <div class="article-list--tile">
+            
+                
+<article class="">
+    <a href="/posts/137bbdb3/">
+        
+
+        <div class="article-details">
+            <h2 class="article-title">双 WAN 会话漂移：长连接被反复重置</h2>
+        </div>
+    </a>
+</article>
+            
+                
+<article class="">
+    <a href="/posts/7476618a/">
+        
+
+        <div class="article-details">
+            <h2 class="article-title">Nginx 健康检查误判，服务节点怎么被批量剔除？</h2>
+        </div>
+    </a>
+</article>
+            
+        </div>
+    </div>
+</aside>
+
+
+     
+    
+        
+
+        <div class="disqus-container">
+    
+</div>
+
+<style>
+    .disqus-container {
+        background-color: var(--card-background);
+        border-radius: var(--card-border-radius);
+        box-shadow: var(--shadow-l1);
+        padding: var(--card-padding);
+    }
+</style>
+
+<script>
+    window.addEventListener('onColorSchemeChange', (e) => {
+        if (typeof DISQUS == 'object') {
+            DISQUS.reset({
+                reload: true
+            });
+        }
+    })
+</script>
+
+    
+
+    <footer class="site-footer">
+    <section class="copyright">
+        &copy; 
+        
+            2020 - 
+        
+        2026 Zero Day Notes
+    </section>
+    
+    <section class="powerby">
+        使用 <a href="https://gohugo.io/" target="_blank" rel="noopener">Hugo</a> 构建 <br />
+        主题 <b><a href="https://github.com/CaiJimmy/hugo-theme-stack" target="_blank" rel="noopener" data-version="4.0.3">Stack</a></b> 由 <a href="https://jimmycai.com" target="_blank" rel="noopener">Jimmy</a> 设计
+    </section>
+</footer>
+
+
+    
+
+
+
+<script type="module">
+    import gallery from '\/ts\/gallery.js';
+
+    const articleContent = document.querySelector('.article-content');
+    const shouldLoad = articleContent && (articleContent.querySelectorAll('figure').length > 0 || articleContent.querySelectorAll('img.gallery-image').length > 0);
+    
+    if (shouldLoad) {
+        gallery(articleContent);
+
+        const PhotoSwipeLightbox = (await import("https:\/\/cdn.jsdelivr.net\/npm\/photoswipe@5.4.4\/dist\/photoswipe-lightbox.esm.min.js")).default;
+        const styleHref = "https:\/\/cdn.jsdelivr.net\/npm\/photoswipe@5.4.4\/dist\/photoswipe.css";
+
+        const styleTag = document.createElement('link');
+        styleTag.rel = 'stylesheet';
+        styleTag.href = styleHref;
+        document.head.appendChild(styleTag);
+
+        const lightbox = new PhotoSwipeLightbox({
+            gallerySelector: '.article-content',
+            childSelector: 'figure a.image-link',
+            pswpModule: () => import("https:\/\/cdn.jsdelivr.net\/npm\/photoswipe@5.4.4\/dist\/photoswipe.esm.min.js")
+        });
+        lightbox.init();
+    }
+</script>
+
+    
+
+            </main>
+        </div>
+        
+<script type="text/javascript" src="/ts/main.f856840516f7c2ad1769a8f5937e3d08d6cb386e2cd2dd025ae696e0ff207958.js" defer></script>
+
+
+    </body>
+</html>
