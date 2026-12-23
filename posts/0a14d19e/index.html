@@ -1,0 +1,512 @@
+<!DOCTYPE html>
+<html lang="zh" dir="ltr">
+    <head><meta charset='utf-8'>
+<meta name='viewport' content='width=device-width, initial-scale=1'><meta name='description' content="设备加入 STOP 低功耗模式后定时唤醒正常，串口却收不到模块回包：唤醒后时钟停在 MSI 4MHz，UART 波特率全错；恢复时钟并重配外设后正常。">
+<title>STOP 唤醒没恢复时钟：低功耗设备收不到回包</title>
+
+
+<link rel="canonical" href="https://blog.5772447.xyz/posts/0a14d19e/">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Lato:wght@300;400;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lato:wght@300;400;700&display=swap">
+
+
+<link rel="stylesheet" href="/scss/style.min.59c5eb617b2b83358d0baf163162325d5249a2be44239b430beb29a87c1ddbe4.css"><meta property='og:title' content="STOP 唤醒没恢复时钟：低功耗设备收不到回包">
+<meta property='og:description' content="设备加入 STOP 低功耗模式后定时唤醒正常，串口却收不到模块回包：唤醒后时钟停在 MSI 4MHz，UART 波特率全错；恢复时钟并重配外设后正常。">
+<meta property='og:url' content='https://blog.5772447.xyz/posts/0a14d19e/'>
+<meta property='og:site_name' content='Zero Day Notes'>
+<meta property='og:type' content='article'><meta property='article:section' content='Post' /><meta property='article:tag' content='STOP 模式' /><meta property='article:tag' content='低功耗' /><meta property='article:tag' content='STM32L4' /><meta property='article:tag' content='时钟恢复' /><meta property='article:tag' content='LPUART' /><meta property='article:published_time' content='2026-12-23T09:00:00&#43;08:00'/><meta property='article:modified_time' content='2026-12-23T09:00:00&#43;08:00'/>
+<meta name="twitter:title" content="STOP 唤醒没恢复时钟：低功耗设备收不到回包">
+<meta name="twitter:description" content="设备加入 STOP 低功耗模式后定时唤醒正常，串口却收不到模块回包：唤醒后时钟停在 MSI 4MHz，UART 波特率全错；恢复时钟并重配外设后正常。">
+    <link rel="shortcut icon" href="/img/favicon.png" />
+
+    </head>
+    <body class="
+    article-page
+    ">
+    <script>
+        (function() {
+            const colorSchemeKey = 'StackColorScheme';
+            if(!localStorage.getItem(colorSchemeKey)){
+                localStorage.setItem(colorSchemeKey, "auto");
+            }
+        })();
+    </script><script>
+    (function() {
+        const colorSchemeKey = 'StackColorScheme';
+        const colorSchemeItem = localStorage.getItem(colorSchemeKey);
+        const supportDarkMode = window.matchMedia('(prefers-color-scheme: dark)').matches === true;
+
+        if (colorSchemeItem == 'dark' || colorSchemeItem === 'auto' && supportDarkMode) {
+            
+
+            document.documentElement.dataset.scheme = 'dark';
+        } else {
+            document.documentElement.dataset.scheme = 'light';
+        }
+    })();
+</script>
+<div class="container main-container flex on-phone--column extended"><aside class="sidebar left-sidebar sticky ">
+    <button class="hamburger hamburger--spin" type="button" id="toggle-menu" aria-label="切换菜单">
+        <span class="hamburger-box">
+            <span class="hamburger-inner"></span>
+        </span>
+    </button>
+
+    <header>
+        <figure class="site-avatar">
+                <a href="/">
+                    <img src="/img/avatar.jpg" 
+                        width="300"
+                        height="300"
+                        class="site-logo"
+                        loading="lazy"
+                        alt="Avatar">
+                </a>
+                
+                    <span class="emoji">🛠️</span>
+                
+            </figure>
+        
+        
+        <div class="site-meta">
+            <h1 class="site-name"><a href="/">Zero Day Notes</a></h1>
+            <h2 class="site-description">IT 运维实战笔记</h2>
+        </div>
+    </header><ol class="menu-social">
+            
+                <li>
+                    <a 
+                        href='https://github.com/Maskbugzero'
+                        
+                        title="GitHub"
+                        rel="me"
+                    >
+                        
+                        
+                            <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-brand-github" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <path stroke="none" d="M0 0h24v24H0z" fill="none"/>
+  <path d="M9 19c-4.3 1.4 -4.3 -2.5 -6 -3m12 5v-3.5c0 -1 .1 -1.4 -.5 -2c2.8 -.3 5.5 -1.4 5.5 -6a4.6 4.6 0 0 0 -1.3 -3.2a4.2 4.2 0 0 0 -.1 -3.2s-1.1 -.3 -3.5 1.3a12.3 12.3 0 0 0 -6.2 0c-2.4 -1.6 -3.5 -1.3 -3.5 -1.3a4.2 4.2 0 0 0 -.1 3.2a4.6 4.6 0 0 0 -1.3 3.2c0 4.6 2.7 5.7 5.5 6c-.6 .6 -.6 1.2 -.5 2v3.5" />
+</svg>
+
+
+
+                        
+                    </a>
+                </li>
+            
+        </ol><ol class="menu" id="main-menu">
+        
+        
+        
+        <li >
+            <a href='/page/archives/' >
+                
+                    <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-archive" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <path stroke="none" d="M0 0h24v24H0z"/>
+  <rect x="3" y="4" width="18" height="4" rx="2" />
+  <path d="M5 8v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2v-10" />
+  <line x1="10" y1="12" x2="14" y2="12" />
+</svg>
+
+
+
+                
+                <span>归档</span>
+            </a>
+        </li>
+        
+        
+        <li >
+            <a href='/tags' >
+                
+                    <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-tag" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <path stroke="none" d="M0 0h24v24H0z"/>
+  <path d="M11 3L20 12a1.5 1.5 0 0 1 0 2L14 20a1.5 1.5 0 0 1 -2 0L3 11v-4a4 4 0 0 1 4 -4h4" />
+  <circle cx="9" cy="9" r="2" />
+</svg>
+
+
+
+                
+                <span>标签</span>
+            </a>
+        </li>
+        
+        
+        <li >
+            <a href='/categories' >
+                
+                    <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-hash" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <path stroke="none" d="M0 0h24v24H0z"/>
+  <line x1="5" y1="9" x2="19" y2="9" />
+  <line x1="5" y1="15" x2="19" y2="15" />
+  <line x1="11" y1="4" x2="7" y2="20" />
+  <line x1="17" y1="4" x2="13" y2="20" />
+</svg>
+
+
+
+                
+                <span>分类</span>
+            </a>
+        </li>
+        
+        
+        <li >
+            <a href='/about' >
+                
+                    <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-user" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <path stroke="none" d="M0 0h24v24H0z"/>
+  <circle cx="12" cy="7" r="4" />
+  <path d="M6 21v-2a4 4 0 0 1 4 -4h4a4 4 0 0 1 4 4v2" />
+</svg>
+
+
+
+                
+                <span>关于</span>
+            </a>
+        </li>
+        
+        <li class="menu-bottom-section">
+            <ol class="menu">
+
+                
+                    <li id="dark-mode-toggle">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-toggle-left" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <path stroke="none" d="M0 0h24v24H0z"/>
+  <circle cx="8" cy="12" r="2" />
+  <rect x="2" y="6" width="20" height="12" rx="6" />
+</svg>
+
+
+
+                        <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-toggle-right" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <path stroke="none" d="M0 0h24v24H0z"/>
+  <circle cx="16" cy="12" r="2" />
+  <rect x="2" y="6" width="20" height="12" rx="6" />
+</svg>
+
+
+
+                        <span>暗色模式</span>
+                    </li>
+                
+            </ol>
+        </li>
+    </ol>
+</aside>
+
+    <aside class="sidebar right-sidebar sticky">
+        
+            
+                
+    <section class="widget archives">
+        <div class="widget-icon">
+            <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-hash" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <path stroke="none" d="M0 0h24v24H0z"/>
+  <line x1="5" y1="9" x2="19" y2="9" />
+  <line x1="5" y1="15" x2="19" y2="15" />
+  <line x1="11" y1="4" x2="7" y2="20" />
+  <line x1="17" y1="4" x2="13" y2="20" />
+</svg>
+
+
+
+        </div>
+        <h2 class="widget-title section-title">目录</h2>
+        
+        <div class="widget--toc">
+            <nav class="toc-nav" id="TableOfContents">
+                
+  <ul>
+    <li><a href="#问题背景">问题背景</a></li>
+    <li><a href="#故障现象">故障现象</a></li>
+    <li><a href="#排查过程">排查过程</a></li>
+    <li><a href="#解决方案">解决方案</a></li>
+    <li><a href="#根因分析">根因分析</a></li>
+    <li><a href="#预防措施">预防措施</a></li>
+    <li><a href="#总结">总结</a></li>
+    <li><a href="#延伸阅读">延伸阅读</a></li>
+  </ul>
+
+            </nav>
+        </div>
+    </section>
+
+            
+        
+    </aside>
+
+
+            <main class="main full-width">
+    <article class="main-article">
+    <header class="article-header">
+
+    <div class="article-details">
+    
+    <header class="article-category">
+        
+            
+            
+            
+            <a href="/categories/%E5%B5%8C%E5%85%A5%E5%BC%8F/" style="background-color: hsl(156, 60%, 84%); color: hsl(156, 60%, 15%);">
+                嵌入式
+            </a>
+        
+    </header>
+    
+
+    <div class="article-title-wrapper">
+        <h2 class="article-title">
+            <a href="/posts/0a14d19e/">STOP 唤醒没恢复时钟：低功耗设备收不到回包</a>
+        </h2>
+    
+        
+        <h3 class="article-subtitle">
+            设备加入 STOP 低功耗模式后定时唤醒正常，串口却收不到模块回包：唤醒后时钟停在 MSI 4MHz，UART 波特率全错；恢复时钟并重配外设后正常。
+        </h3>
+        
+    </div>
+
+    
+    
+    
+    
+    
+    
+    
+    <footer class="article-meta">
+        
+            <div class="inline-meta">
+                
+                    <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-calendar-time" width="56" height="56" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <path stroke="none" d="M0 0h24v24H0z"/>
+  <path d="M11.795 21h-6.795a2 2 0 0 1 -2 -2v-12a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v4" />
+  <circle cx="18" cy="18" r="4" />
+  <path d="M15 3v4" />
+  <path d="M7 3v4" />
+  <path d="M3 11h16" />
+  <path d="M18 16.496v1.504l1 1" />
+</svg>
+                    <time class="article-time--published" datetime='2026-12-23T09:00:00&#43;08:00'>2026年12月23日星期三</time>
+                
+
+                
+                    <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-clock" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <path stroke="none" d="M0 0h24v24H0z"/>
+  <circle cx="12" cy="12" r="9" />
+  <polyline points="12 7 12 12 15 15" />
+</svg>
+
+
+
+                    <time class="article-time--reading">
+                        阅读时长: 4 分钟
+                    </time>
+                
+            </div>
+        
+
+        
+
+        
+    </footer>
+    
+</div>
+
+</header>
+
+    
+    <aside class="article-toc">
+        <details>
+            <summary>
+                <div class="article-toc-title">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="icon icon-tabler icons-tabler-outline icon-tabler-chevron-right"><path stroke="none" d="M0 0h24v24H0z" fill="none"/><path d="M9 6l6 6l-6 6" /></svg>
+                    <span>目录</span>
+                </div>
+            </summary>
+            <nav class="toc-nav">
+                
+  <ul>
+    <li><a href="#问题背景">问题背景</a></li>
+    <li><a href="#故障现象">故障现象</a></li>
+    <li><a href="#排查过程">排查过程</a></li>
+    <li><a href="#解决方案">解决方案</a></li>
+    <li><a href="#根因分析">根因分析</a></li>
+    <li><a href="#预防措施">预防措施</a></li>
+    <li><a href="#总结">总结</a></li>
+    <li><a href="#延伸阅读">延伸阅读</a></li>
+  </ul>
+
+            </nav>
+        </details>
+    </aside>
+    
+
+    <section class="article-content">
+    
+    
+    <h2 id="问题背景"><a href="#%e9%97%ae%e9%a2%98%e8%83%8c%e6%99%af" class="header-anchor"></a>问题背景
+</h2><p>一款电池供电的采集节点，主控是 STM32L4，外接 LoRa 模块做数据上报，靠 3.7V 锂亚电池供电。最初的固件一直跑在 RUN 模式：RTC 定时唤醒、采样、上报、再休眠，续航大约三个月。</p>
+<p>客户要求把续航做到一年以上，方案很明确：平时进 STOP2 深度低功耗，只保留 RTC 和少量唤醒逻辑，每 10 分钟醒来采一次数据、上报完继续睡。硬件不动，改固件。</p>
+<h2 id="故障现象"><a href="#%e6%95%85%e9%9a%9c%e7%8e%b0%e8%b1%a1" class="header-anchor"></a>故障现象
+</h2><p>改完之后功耗确实降下来了，实测待机电流从毫安级降到几十微安，理论续航能到一年半。但第一次野外测试就出问题：设备「醒」是醒了，平台却一条数据都没收到。</p>
+<p>现场调试发现规律很固定：上电运行正常，第一条数据能发出去，说明模块和指令本身没问题；进入 STOP 之后，下一次 RTC 唤醒就开始没反应，LoRa 模块像是不认识主人；只有整机复位才能恢复，复位后又只能正常一轮。</p>
+<p>用串口抓包看，主控的 TX 线上确实有波形出来，但上位机收到的是乱码；LoRa 模块收不到合法的 AT 指令，自然也不会有回包。功耗指标全绿，功能已经坏了。</p>
+<h2 id="排查过程"><a href="#%e6%8e%92%e6%9f%a5%e8%bf%87%e7%a8%8b" class="header-anchor"></a>排查过程
+</h2><p>第一步确认唤醒源。在 RTC 中断里翻转一个测试 GPIO，用示波器看，每 10 分钟准时翻转一次，主循环日志也打了「wakeup」。说明设备确实从 STOP 里出来了，问题不在睡眠和唤醒本身。</p>
+<p>第二步看串口波形。把逻辑分析仪接在 UART TX 上，唤醒后主控先发 <code>AT+SEND</code> 开头的指令，但实测位宽是预期的十几倍，实际波特率只有设定值的二十分之一左右，模块当然解不出来。</p>
+<p>第三步查时钟源。在唤醒路径里读 <code>SystemCoreClock</code>，发现它不是正常运行的 80MHz，而是 4MHz——这是 STOP 唤醒后默认回退到的 MSI 时钟。顺带确认了 UART 的时钟源选择位，确实挂在 PCLK 上而不是独立时钟源；UART 的波特率寄存器还是按 80MHz 算的，时钟一换，波特率直接错位。</p>
+<p>第四步看代码。进入 STOP 前调用了 <code>HAL_PWREx_EnterSTOP2Mode</code>，唤醒后只做了「清唤醒标志、继续主循环」；而 HAL 手册里写得很清楚，STOP 唤醒后时钟树会回退，需要重新调用 <code>SystemClock_Config()</code> 把 PLL 拉起来，再重新初始化依赖时钟的外设。这一步被漏掉了。</p>
+<p>第五步验证因果。在唤醒后临时插入时钟恢复和 UART 重初始化，再发指令，模块立刻回 <code>OK</code>；把这两行删掉，乱码立刻重现。来回两次，结论明确。</p>
+<h2 id="解决方案"><a href="#%e8%a7%a3%e5%86%b3%e6%96%b9%e6%a1%88" class="header-anchor"></a>解决方案
+</h2><ol>
+<li><strong>唤醒后先恢复时钟</strong>：把 <code>SystemClock_Config()</code> 放到唤醒路径最前面，确认 PLL 锁定、系统时钟回到 80MHz 之后，再动任何外设。</li>
+<li><strong>重配依赖时钟的外设</strong>：UART 在时钟变化后重新初始化，波特率重新计算；ADC、定时器、SPI 这类按总线时钟分频的外设同样要检查一遍。</li>
+<li><strong>固化唤醒序列</strong>：清理唤醒标志 → 恢复时钟 → 重配外设 → 模块上电（如果为省电给模块断了电）→ 等待稳定 → 通信，封装成一个函数，其他低功耗路径复用。</li>
+<li><strong>低速通信可考虑 LPUART</strong>：STM32L4 的 LPUART 能在 STOP 模式下靠 LSE/MSI 工作，适合发少量唤醒指令；但高速数据仍建议醒来后走主 UART。</li>
+<li><strong>验证</strong>：STOP 与唤醒循环 1000 次，每次上报都收到 <code>OK</code>；同时复测待机电流，确认恢复时钟后功耗仍在目标范围内；在 -20℃ 和 60℃ 各补跑一轮，确认温漂不影响时钟恢复。</li>
+</ol>
+<h2 id="根因分析"><a href="#%e6%a0%b9%e5%9b%a0%e5%88%86%e6%9e%90" class="header-anchor"></a>根因分析
+</h2><p>STOP 模式关闭了大部分时钟域，唤醒之后 CPU 从 MSI 4MHz 重新起步，PLL 和外设时钟都需要软件重新配置。硬件寄存器内容大多保留，但「时钟」这个前提变了——相当于一次半复位：内存和寄存器还在，运行环境已经不同。</p>
+<p>代码是从 RUN 模式直接改过来的，隐含假设「唤醒后和运行中一样，继续执行就行」。这个假设在低功耗模式里不成立：UART 的波特率寄存器没变，但它的输入时钟变了，分频比就全错了。</p>
+<p>这类问题的迷惑性在于，功耗和唤醒都正常，只有通信内容静默出错；如果不是抓了 TX 波形，很容易去怀疑 LoRa 模块或者射频环境。</p>
+<h2 id="预防措施"><a href="#%e9%a2%84%e9%98%b2%e6%8e%aa%e6%96%bd" class="header-anchor"></a>预防措施
+</h2><ul>
+<li><strong>低功耗迁移清单</strong>：从 RUN 切到 STOP/Standby，逐项核对时钟树、外设时钟、GPIO 状态、电源域和唤醒源，不能只跑通「能醒」。</li>
+<li><strong>唤醒自检</strong>：唤醒后读取 <code>SystemCoreClock</code> 与实际外设配置做一致性校验，不一致就记录错误并走安全流程。</li>
+<li><strong>循环压测</strong>：睡眠—唤醒循环至少 1000 次，覆盖 RTC 唤醒、串口收发、模块重启；只在实验室醒一次不算验证。</li>
+<li><strong>功耗与功能双验收</strong>：低功耗项目的测试报告必须同时有电流曲线和通信用例，指标全绿不代表业务可用。</li>
+<li><strong>代码封装</strong>：把睡眠、唤醒、时钟恢复写成统一接口，禁止业务代码直接调用底层 PWR 函数。</li>
+<li><strong>文档提醒</strong>：在硬件抽象层注明 STOP 唤醒后的时钟默认值，避免后续维护者再踩同一个坑。</li>
+</ul>
+<h2 id="总结"><a href="#%e6%80%bb%e7%bb%93" class="header-anchor"></a>总结
+</h2><p>低功耗模式不是加一条 <code>WFI</code> 这么简单，它是另一套运行状态。唤醒后时钟会回到默认值，外设的配置前提已经变了；把「恢复时钟」当成唤醒的第一件事，才能让设备既省电又可用。</p>
+<p>排查低功耗问题，先确认「醒了」还是「没醒」，再看「醒来的环境对不对」。串口乱码、模块无响应这类现象，别忘了用示波器看位宽，波特率错位一眼就能看出来。</p>
+<h2 id="延伸阅读"><a href="#%e5%bb%b6%e4%bc%b8%e9%98%85%e8%af%bb" class="header-anchor"></a>延伸阅读
+</h2><ul>
+<li><a class="link" href="/posts/7daf2ecb/" >DMA 写内存绕过 Cache：采样数据偶发错位</a></li>
+<li><a class="link" href="/posts/84a171cd/" >丢了向量表偏移：中断一开就卡死</a></li>
+<li><a class="link" href="/posts/8c9e4882/" >Flash 写穿：三年后设备配置频繁丢失</a></li>
+</ul>
+
+</section>
+
+
+    <footer class="article-meta article-footer">
+    
+    <section class="article-tags">
+        
+            <a href="/tags/stop-%E6%A8%A1%E5%BC%8F/">STOP 模式</a>
+        
+            <a href="/tags/%E4%BD%8E%E5%8A%9F%E8%80%97/">低功耗</a>
+        
+            <a href="/tags/stm32l4/">STM32L4</a>
+        
+            <a href="/tags/%E6%97%B6%E9%92%9F%E6%81%A2%E5%A4%8D/">时钟恢复</a>
+        
+            <a href="/tags/lpuart/">LPUART</a>
+        
+    </section>
+
+
+    </footer>
+
+
+    
+</article>
+
+    
+
+    
+
+
+
+     
+    
+        
+
+        <div class="disqus-container">
+    
+</div>
+
+<style>
+    .disqus-container {
+        background-color: var(--card-background);
+        border-radius: var(--card-border-radius);
+        box-shadow: var(--shadow-l1);
+        padding: var(--card-padding);
+    }
+</style>
+
+<script>
+    window.addEventListener('onColorSchemeChange', (e) => {
+        if (typeof DISQUS == 'object') {
+            DISQUS.reset({
+                reload: true
+            });
+        }
+    })
+</script>
+
+    
+
+    <footer class="site-footer">
+    <section class="copyright">
+        &copy; 
+        
+            2020 - 
+        
+        2026 Zero Day Notes
+    </section>
+    
+    <section class="powerby">
+        使用 <a href="https://gohugo.io/" target="_blank" rel="noopener">Hugo</a> 构建 <br />
+        主题 <b><a href="https://github.com/CaiJimmy/hugo-theme-stack" target="_blank" rel="noopener" data-version="4.0.3">Stack</a></b> 由 <a href="https://jimmycai.com" target="_blank" rel="noopener">Jimmy</a> 设计
+    </section>
+</footer>
+
+
+    
+
+
+
+<script type="module">
+    import gallery from '\/ts\/gallery.js';
+
+    const articleContent = document.querySelector('.article-content');
+    const shouldLoad = articleContent && (articleContent.querySelectorAll('figure').length > 0 || articleContent.querySelectorAll('img.gallery-image').length > 0);
+    
+    if (shouldLoad) {
+        gallery(articleContent);
+
+        const PhotoSwipeLightbox = (await import("https:\/\/cdn.jsdelivr.net\/npm\/photoswipe@5.4.4\/dist\/photoswipe-lightbox.esm.min.js")).default;
+        const styleHref = "https:\/\/cdn.jsdelivr.net\/npm\/photoswipe@5.4.4\/dist\/photoswipe.css";
+
+        const styleTag = document.createElement('link');
+        styleTag.rel = 'stylesheet';
+        styleTag.href = styleHref;
+        document.head.appendChild(styleTag);
+
+        const lightbox = new PhotoSwipeLightbox({
+            gallerySelector: '.article-content',
+            childSelector: 'figure a.image-link',
+            pswpModule: () => import("https:\/\/cdn.jsdelivr.net\/npm\/photoswipe@5.4.4\/dist\/photoswipe.esm.min.js")
+        });
+        lightbox.init();
+    }
+</script>
+
+    
+
+            </main>
+        </div>
+        
+<script type="text/javascript" src="/ts/main.f856840516f7c2ad1769a8f5937e3d08d6cb386e2cd2dd025ae696e0ff207958.js" defer></script>
+
+
+    </body>
+</html>

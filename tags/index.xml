@@ -5,7 +5,37 @@
         <description>Recent content in 标签 on Zero Day Notes</description>
         <generator>Hugo -- gohugo.io</generator>
         <language>zh</language>
-        <lastBuildDate>Wed, 09 Dec 2026 09:00:00 +0800</lastBuildDate><atom:link href="https://blog.5772447.xyz/tags/index.xml" rel="self" type="application/rss+xml" /><item>
+        <lastBuildDate>Wed, 23 Dec 2026 09:00:00 +0800</lastBuildDate><atom:link href="https://blog.5772447.xyz/tags/index.xml" rel="self" type="application/rss+xml" /><item>
+            <title>时钟恢复</title>
+            <link>https://blog.5772447.xyz/tags/%E6%97%B6%E9%92%9F%E6%81%A2%E5%A4%8D/</link>
+            <pubDate>Wed, 23 Dec 2026 09:00:00 +0800</pubDate>
+            <guid>https://blog.5772447.xyz/tags/%E6%97%B6%E9%92%9F%E6%81%A2%E5%A4%8D/</guid>
+            <description></description>
+        </item><item>
+            <title>低功耗</title>
+            <link>https://blog.5772447.xyz/tags/%E4%BD%8E%E5%8A%9F%E8%80%97/</link>
+            <pubDate>Wed, 23 Dec 2026 09:00:00 +0800</pubDate>
+            <guid>https://blog.5772447.xyz/tags/%E4%BD%8E%E5%8A%9F%E8%80%97/</guid>
+            <description></description>
+        </item><item>
+            <title>STOP 模式</title>
+            <link>https://blog.5772447.xyz/tags/stop-%E6%A8%A1%E5%BC%8F/</link>
+            <pubDate>Wed, 23 Dec 2026 09:00:00 +0800</pubDate>
+            <guid>https://blog.5772447.xyz/tags/stop-%E6%A8%A1%E5%BC%8F/</guid>
+            <description></description>
+        </item><item>
+            <title>STM32L4</title>
+            <link>https://blog.5772447.xyz/tags/stm32l4/</link>
+            <pubDate>Wed, 23 Dec 2026 09:00:00 +0800</pubDate>
+            <guid>https://blog.5772447.xyz/tags/stm32l4/</guid>
+            <description></description>
+        </item><item>
+            <title>LPUART</title>
+            <link>https://blog.5772447.xyz/tags/lpuart/</link>
+            <pubDate>Wed, 23 Dec 2026 09:00:00 +0800</pubDate>
+            <guid>https://blog.5772447.xyz/tags/lpuart/</guid>
+            <description></description>
+        </item><item>
             <title>组网</title>
             <link>https://blog.5772447.xyz/tags/%E7%BB%84%E7%BD%91/</link>
             <pubDate>Wed, 09 Dec 2026 09:00:00 +0800</pubDate>
