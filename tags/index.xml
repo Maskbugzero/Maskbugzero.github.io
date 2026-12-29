@@ -5,7 +5,37 @@
         <description>Recent content in 标签 on Zero Day Notes</description>
         <generator>Hugo -- gohugo.io</generator>
         <language>zh</language>
-        <lastBuildDate>Mon, 28 Dec 2026 09:00:00 +0800</lastBuildDate><atom:link href="https://blog.5772447.xyz/tags/index.xml" rel="self" type="application/rss+xml" /><item>
+        <lastBuildDate>Tue, 29 Dec 2026 09:00:00 +0800</lastBuildDate><atom:link href="https://blog.5772447.xyz/tags/index.xml" rel="self" type="application/rss+xml" /><item>
+            <title>组策略首选项</title>
+            <link>https://blog.5772447.xyz/tags/%E7%BB%84%E7%AD%96%E7%95%A5%E9%A6%96%E9%80%89%E9%A1%B9/</link>
+            <pubDate>Tue, 29 Dec 2026 09:00:00 +0800</pubDate>
+            <guid>https://blog.5772447.xyz/tags/%E7%BB%84%E7%AD%96%E7%95%A5%E9%A6%96%E9%80%89%E9%A1%B9/</guid>
+            <description></description>
+        </item><item>
+            <title>MS14-025</title>
+            <link>https://blog.5772447.xyz/tags/ms14-025/</link>
+            <pubDate>Tue, 29 Dec 2026 09:00:00 +0800</pubDate>
+            <guid>https://blog.5772447.xyz/tags/ms14-025/</guid>
+            <description></description>
+        </item><item>
+            <title>LAPS</title>
+            <link>https://blog.5772447.xyz/tags/laps/</link>
+            <pubDate>Tue, 29 Dec 2026 09:00:00 +0800</pubDate>
+            <guid>https://blog.5772447.xyz/tags/laps/</guid>
+            <description></description>
+        </item><item>
+            <title>GPP</title>
+            <link>https://blog.5772447.xyz/tags/gpp/</link>
+            <pubDate>Tue, 29 Dec 2026 09:00:00 +0800</pubDate>
+            <guid>https://blog.5772447.xyz/tags/gpp/</guid>
+            <description></description>
+        </item><item>
+            <title>Cpassword</title>
+            <link>https://blog.5772447.xyz/tags/cpassword/</link>
+            <pubDate>Tue, 29 Dec 2026 09:00:00 +0800</pubDate>
+            <guid>https://blog.5772447.xyz/tags/cpassword/</guid>
+            <description></description>
+        </item><item>
             <title>分片</title>
             <link>https://blog.5772447.xyz/tags/%E5%88%86%E7%89%87/</link>
             <pubDate>Mon, 28 Dec 2026 09:00:00 +0800</pubDate>
@@ -2800,12 +2830,6 @@
             <link>https://blog.5772447.xyz/tags/windows-%E4%BA%8B%E4%BB%B6%E6%97%A5%E5%BF%97/</link>
             <pubDate>Mon, 14 Sep 2026 07:00:00 +0800</pubDate>
             <guid>https://blog.5772447.xyz/tags/windows-%E4%BA%8B%E4%BB%B6%E6%97%A5%E5%BF%97/</guid>
-            <description></description>
-        </item><item>
-            <title>LAPS</title>
-            <link>https://blog.5772447.xyz/tags/laps/</link>
-            <pubDate>Mon, 14 Sep 2026 07:00:00 +0800</pubDate>
-            <guid>https://blog.5772447.xyz/tags/laps/</guid>
             <description></description>
         </item><item>
             <title>EDR 告警</title>

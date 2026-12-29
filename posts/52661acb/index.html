@@ -1,0 +1,554 @@
+<!DOCTYPE html>
+<html lang="zh" dir="ltr">
+    <head><meta charset='utf-8'>
+<meta name='viewport' content='width=device-width, initial-scale=1'><meta name='description' content="SYSVOL 的 Groups.xml 里留着 cpassword，任何域用户都能读、用公开密钥解出本地管理员口令；删除 GPP 密码项、改用 LAPS 并全员轮换后消除。">
+<title>把密码写进 GPP：全公司本地口令谁都能解</title>
+
+
+<link rel="canonical" href="https://blog.5772447.xyz/posts/52661acb/">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Lato:wght@300;400;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lato:wght@300;400;700&display=swap">
+
+
+<link rel="stylesheet" href="/scss/style.min.59c5eb617b2b83358d0baf163162325d5249a2be44239b430beb29a87c1ddbe4.css"><meta property='og:title' content="把密码写进 GPP：全公司本地口令谁都能解">
+<meta property='og:description' content="SYSVOL 的 Groups.xml 里留着 cpassword，任何域用户都能读、用公开密钥解出本地管理员口令；删除 GPP 密码项、改用 LAPS 并全员轮换后消除。">
+<meta property='og:url' content='https://blog.5772447.xyz/posts/52661acb/'>
+<meta property='og:site_name' content='Zero Day Notes'>
+<meta property='og:type' content='article'><meta property='article:section' content='Post' /><meta property='article:tag' content='GPP' /><meta property='article:tag' content='cpassword' /><meta property='article:tag' content='组策略首选项' /><meta property='article:tag' content='MS14-025' /><meta property='article:tag' content='LAPS' /><meta property='article:published_time' content='2026-12-29T09:00:00&#43;08:00'/><meta property='article:modified_time' content='2026-12-29T09:00:00&#43;08:00'/>
+<meta name="twitter:title" content="把密码写进 GPP：全公司本地口令谁都能解">
+<meta name="twitter:description" content="SYSVOL 的 Groups.xml 里留着 cpassword，任何域用户都能读、用公开密钥解出本地管理员口令；删除 GPP 密码项、改用 LAPS 并全员轮换后消除。">
+    <link rel="shortcut icon" href="/img/favicon.png" />
+
+    </head>
+    <body class="
+    article-page
+    ">
+    <script>
+        (function() {
+            const colorSchemeKey = 'StackColorScheme';
+            if(!localStorage.getItem(colorSchemeKey)){
+                localStorage.setItem(colorSchemeKey, "auto");
+            }
+        })();
+    </script><script>
+    (function() {
+        const colorSchemeKey = 'StackColorScheme';
+        const colorSchemeItem = localStorage.getItem(colorSchemeKey);
+        const supportDarkMode = window.matchMedia('(prefers-color-scheme: dark)').matches === true;
+
+        if (colorSchemeItem == 'dark' || colorSchemeItem === 'auto' && supportDarkMode) {
+            
+
+            document.documentElement.dataset.scheme = 'dark';
+        } else {
+            document.documentElement.dataset.scheme = 'light';
+        }
+    })();
+</script>
+<div class="container main-container flex on-phone--column extended"><aside class="sidebar left-sidebar sticky ">
+    <button class="hamburger hamburger--spin" type="button" id="toggle-menu" aria-label="切换菜单">
+        <span class="hamburger-box">
+            <span class="hamburger-inner"></span>
+        </span>
+    </button>
+
+    <header>
+        <figure class="site-avatar">
+                <a href="/">
+                    <img src="/img/avatar.jpg" 
+                        width="300"
+                        height="300"
+                        class="site-logo"
+                        loading="lazy"
+                        alt="Avatar">
+                </a>
+                
+                    <span class="emoji">🛠️</span>
+                
+            </figure>
+        
+        
+        <div class="site-meta">
+            <h1 class="site-name"><a href="/">Zero Day Notes</a></h1>
+            <h2 class="site-description">IT 运维实战笔记</h2>
+        </div>
+    </header><ol class="menu-social">
+            
+                <li>
+                    <a 
+                        href='https://github.com/Maskbugzero'
+                        
+                        title="GitHub"
+                        rel="me"
+                    >
+                        
+                        
+                            <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-brand-github" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <path stroke="none" d="M0 0h24v24H0z" fill="none"/>
+  <path d="M9 19c-4.3 1.4 -4.3 -2.5 -6 -3m12 5v-3.5c0 -1 .1 -1.4 -.5 -2c2.8 -.3 5.5 -1.4 5.5 -6a4.6 4.6 0 0 0 -1.3 -3.2a4.2 4.2 0 0 0 -.1 -3.2s-1.1 -.3 -3.5 1.3a12.3 12.3 0 0 0 -6.2 0c-2.4 -1.6 -3.5 -1.3 -3.5 -1.3a4.2 4.2 0 0 0 -.1 3.2a4.6 4.6 0 0 0 -1.3 3.2c0 4.6 2.7 5.7 5.5 6c-.6 .6 -.6 1.2 -.5 2v3.5" />
+</svg>
+
+
+
+                        
+                    </a>
+                </li>
+            
+        </ol><ol class="menu" id="main-menu">
+        
+        
+        
+        <li >
+            <a href='/page/archives/' >
+                
+                    <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-archive" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <path stroke="none" d="M0 0h24v24H0z"/>
+  <rect x="3" y="4" width="18" height="4" rx="2" />
+  <path d="M5 8v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2v-10" />
+  <line x1="10" y1="12" x2="14" y2="12" />
+</svg>
+
+
+
+                
+                <span>归档</span>
+            </a>
+        </li>
+        
+        
+        <li >
+            <a href='/tags' >
+                
+                    <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-tag" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <path stroke="none" d="M0 0h24v24H0z"/>
+  <path d="M11 3L20 12a1.5 1.5 0 0 1 0 2L14 20a1.5 1.5 0 0 1 -2 0L3 11v-4a4 4 0 0 1 4 -4h4" />
+  <circle cx="9" cy="9" r="2" />
+</svg>
+
+
+
+                
+                <span>标签</span>
+            </a>
+        </li>
+        
+        
+        <li >
+            <a href='/categories' >
+                
+                    <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-hash" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <path stroke="none" d="M0 0h24v24H0z"/>
+  <line x1="5" y1="9" x2="19" y2="9" />
+  <line x1="5" y1="15" x2="19" y2="15" />
+  <line x1="11" y1="4" x2="7" y2="20" />
+  <line x1="17" y1="4" x2="13" y2="20" />
+</svg>
+
+
+
+                
+                <span>分类</span>
+            </a>
+        </li>
+        
+        
+        <li >
+            <a href='/about' >
+                
+                    <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-user" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <path stroke="none" d="M0 0h24v24H0z"/>
+  <circle cx="12" cy="7" r="4" />
+  <path d="M6 21v-2a4 4 0 0 1 4 -4h4a4 4 0 0 1 4 4v2" />
+</svg>
+
+
+
+                
+                <span>关于</span>
+            </a>
+        </li>
+        
+        <li class="menu-bottom-section">
+            <ol class="menu">
+
+                
+                    <li id="dark-mode-toggle">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-toggle-left" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <path stroke="none" d="M0 0h24v24H0z"/>
+  <circle cx="8" cy="12" r="2" />
+  <rect x="2" y="6" width="20" height="12" rx="6" />
+</svg>
+
+
+
+                        <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-toggle-right" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <path stroke="none" d="M0 0h24v24H0z"/>
+  <circle cx="16" cy="12" r="2" />
+  <rect x="2" y="6" width="20" height="12" rx="6" />
+</svg>
+
+
+
+                        <span>暗色模式</span>
+                    </li>
+                
+            </ol>
+        </li>
+    </ol>
+</aside>
+
+    <aside class="sidebar right-sidebar sticky">
+        
+            
+                
+    <section class="widget archives">
+        <div class="widget-icon">
+            <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-hash" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <path stroke="none" d="M0 0h24v24H0z"/>
+  <line x1="5" y1="9" x2="19" y2="9" />
+  <line x1="5" y1="15" x2="19" y2="15" />
+  <line x1="11" y1="4" x2="7" y2="20" />
+  <line x1="17" y1="4" x2="13" y2="20" />
+</svg>
+
+
+
+        </div>
+        <h2 class="widget-title section-title">目录</h2>
+        
+        <div class="widget--toc">
+            <nav class="toc-nav" id="TableOfContents">
+                
+  <ul>
+    <li><a href="#问题背景">问题背景</a></li>
+    <li><a href="#故障现象">故障现象</a></li>
+    <li><a href="#排查过程">排查过程</a></li>
+    <li><a href="#解决方案">解决方案</a></li>
+    <li><a href="#根因分析">根因分析</a></li>
+    <li><a href="#预防措施">预防措施</a></li>
+    <li><a href="#总结">总结</a></li>
+    <li><a href="#延伸阅读">延伸阅读</a></li>
+  </ul>
+
+            </nav>
+        </div>
+    </section>
+
+            
+        
+    </aside>
+
+
+            <main class="main full-width">
+    <article class="main-article">
+    <header class="article-header">
+
+    <div class="article-details">
+    
+    <header class="article-category">
+        
+            
+            
+            
+            <a href="/categories/%E5%AE%89%E5%85%A8%E8%BF%90%E7%BB%B4/" style="background-color: hsl(190, 60%, 84%); color: hsl(190, 60%, 15%);">
+                安全运维
+            </a>
+        
+    </header>
+    
+
+    <div class="article-title-wrapper">
+        <h2 class="article-title">
+            <a href="/posts/52661acb/">把密码写进 GPP：全公司本地口令谁都能解</a>
+        </h2>
+    
+        
+        <h3 class="article-subtitle">
+            SYSVOL 的 Groups.xml 里留着 cpassword，任何域用户都能读、用公开密钥解出本地管理员口令；删除 GPP 密码项、改用 LAPS 并全员轮换后消除。
+        </h3>
+        
+    </div>
+
+    
+    
+    
+    
+    
+    
+    
+    <footer class="article-meta">
+        
+            <div class="inline-meta">
+                
+                    <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-calendar-time" width="56" height="56" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <path stroke="none" d="M0 0h24v24H0z"/>
+  <path d="M11.795 21h-6.795a2 2 0 0 1 -2 -2v-12a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v4" />
+  <circle cx="18" cy="18" r="4" />
+  <path d="M15 3v4" />
+  <path d="M7 3v4" />
+  <path d="M3 11h16" />
+  <path d="M18 16.496v1.504l1 1" />
+</svg>
+                    <time class="article-time--published" datetime='2026-12-29T09:00:00&#43;08:00'>2026年12月29日星期二</time>
+                
+
+                
+                    <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-clock" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <path stroke="none" d="M0 0h24v24H0z"/>
+  <circle cx="12" cy="12" r="9" />
+  <polyline points="12 7 12 12 15 15" />
+</svg>
+
+
+
+                    <time class="article-time--reading">
+                        阅读时长: 5 分钟
+                    </time>
+                
+            </div>
+        
+
+        
+
+        
+    </footer>
+    
+</div>
+
+</header>
+
+    
+    <aside class="article-toc">
+        <details>
+            <summary>
+                <div class="article-toc-title">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="icon icon-tabler icons-tabler-outline icon-tabler-chevron-right"><path stroke="none" d="M0 0h24v24H0z" fill="none"/><path d="M9 6l6 6l-6 6" /></svg>
+                    <span>目录</span>
+                </div>
+            </summary>
+            <nav class="toc-nav">
+                
+  <ul>
+    <li><a href="#问题背景">问题背景</a></li>
+    <li><a href="#故障现象">故障现象</a></li>
+    <li><a href="#排查过程">排查过程</a></li>
+    <li><a href="#解决方案">解决方案</a></li>
+    <li><a href="#根因分析">根因分析</a></li>
+    <li><a href="#预防措施">预防措施</a></li>
+    <li><a href="#总结">总结</a></li>
+    <li><a href="#延伸阅读">延伸阅读</a></li>
+  </ul>
+
+            </nav>
+        </details>
+    </aside>
+    
+
+    <section class="article-content">
+    
+    
+    <h2 id="问题背景"><a href="#%e9%97%ae%e9%a2%98%e8%83%8c%e6%99%af" class="header-anchor"></a>问题背景
+</h2><p>公司域里有约两千台 Windows 终端。2014 年前后，运维为了让每台电脑的本地管理员密码统一，用组策略首选项（GPP）的「本地用户和组」功能下发过一条改密策略：把 Administrator 口令设成同一个值，所有机器一视同仁。</p>
+<p>后来团队知道这样做有风险，2021 年引入了 LAPS 给部分终端随机化本地口令，但旧策略一直没删，只是没人再去动它。SYSVOL 里那份策略文件就这样留了下来，一留就是好几年。</p>
+<h2 id="故障现象"><a href="#%e6%95%85%e9%9a%9c%e7%8e%b0%e8%b1%a1" class="header-anchor"></a>故障现象
+</h2><p>年度红队演练，攻击队只拿到了一个普通域账号，没有管理员权限。他们先在域内共享里搜索文件名，二十分钟后提交了报告：全公司本地管理员口令已经被解出来，并且用这个口令成功登录了十余台业务终端。</p>
+<p>演练复盘会上，攻击队现场演示：普通域账号打开 <code>\\dc\SYSVOL\domain\Policies\</code> 下的一个 XML 文件，里面有一行 <code>cpassword=&quot;...&quot;</code>；复制出来丢进公开工具，几秒钟就还原出明文口令。用这个口令远程桌面登录一台开发机，本地管理员权限到手。整个过程没有用任何提权漏洞，只有合法域账号和公开工具。</p>
+<p>最扎心的是，这个口令自 2014 年以来就没换过，而 LAPS 只覆盖了约 10% 的终端，剩下近两千台机器的本地 Administrator 还是同一个密码。</p>
+<h2 id="排查过程"><a href="#%e6%8e%92%e6%9f%a5%e8%bf%87%e7%a8%8b" class="header-anchor"></a>排查过程
+</h2><p>第一步复现读取路径。用普通域账号登录一台加域电脑，直接访问 <code>\\dc\SYSVOL\domain\Policies</code>，目录可读，递归搜索 <code>cpassword</code>：</p>
+<div class="highlight"><div style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;">
+<table style="border-spacing:0;padding:0;margin:0;border:0;"><tr><td style="vertical-align:top;padding:0;margin:0;border:0;">
+<pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"><code><span style="white-space:pre;-webkit-user-select:none;user-select:none;margin-right:0.4em;padding:0 0.4em 0 0.4em;color:#7f7f7f">1
+</span></code></pre></td>
+<td style="vertical-align:top;padding:0;margin:0;border:0;;width:100%">
+<pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"><code class="language-fallback" data-lang="fallback"><span style="display:flex;"><span>findstr /s /i cpassword \\dc\SYSVOL\domain\Policies\*.xml
+</span></span></code></pre></td></tr></table>
+</div>
+</div><p>命中三个文件：<code>Groups.xml</code>、<code>Services.xml</code>、<code>ScheduledTasks.xml</code>，都在同一个旧策略目录下。</p>
+<p>第二步验证可解密性。GPP 的 cpassword 用的是 AES-256，但密钥早在协议文档里公开，属于「固定密钥」而不是真正的秘密。用公开脚本解 <code>Groups.xml</code> 里的字符串，得到明文口令，与攻击队报告一致。</p>
+<p>第三步确认影响范围。用这个口令在测试终端上登录本地 Administrator 成功；抽查十台不同部门、不同批次的电脑，九台仍然接受这个口令，只有已纳入 LAPS 的那批机器拒绝。</p>
+<p>第四步查策略来源。打开组策略管理控制台，这条 GPO 链接在域根，状态是「已启用」，每 90 分钟随刷新周期应用一次；修改时间是 2014 年 11 月，操作人早已离职。里面只有一个「本地用户和组」的密码偏好项，对应的正是 SYSVOL 里那个 XML。</p>
+<p>第五步确认不是唯一残留。检查 <code>Services.xml</code> 和 <code>ScheduledTasks.xml</code>，同样含 cpassword：前者是早年给一个第三方服务账号设置的密码，后者是某个旧脚本计划任务的运行凭据。三份文件、三组口令，全部可解。</p>
+<h2 id="解决方案"><a href="#%e8%a7%a3%e5%86%b3%e6%96%b9%e6%a1%88" class="header-anchor"></a>解决方案
+</h2><ol>
+<li><strong>删除 GPP 密码项</strong>：从 GPO 中移除「本地用户和组」等偏好项（或直接删除整个旧 GPO 及其链接），确认 SYSVOL 对应目录下的 XML 不再含 <code>cpassword</code>。</li>
+<li><strong>全员轮换本地口令</strong>：立即重置所有终端本地管理员密码，不能沿用旧值；新口令只存在 LAPS 托管里，不再进入任何 GPO 或脚本。已部署 LAPS 的终端确认策略生效，未覆盖的加速纳入。</li>
+<li><strong>清点其他 GPP 凭据</strong>：<code>Services.xml</code>、<code>ScheduledTasks.xml</code>、<code>DataSources.xml</code> 逐一检查，服务账号和任务凭据一并轮换，别只盯着本地管理员。</li>
+<li><strong>排查是否已被利用</strong>：检索域控和终端的安全日志，看本地管理员账户的异常登录（事件 4624，登录类型 2/10），确认演练之外有没有真实滥用。</li>
+<li><strong>验证</strong>：再次全量搜索 SYSVOL，确认 <code>cpassword</code> 为零；用旧口令登录测试机失败；新 LAPS 口令可正常取用。</li>
+</ol>
+<h2 id="根因分析"><a href="#%e6%a0%b9%e5%9b%a0%e5%88%86%e6%9e%90" class="header-anchor"></a>根因分析
+</h2><p>GPP 的 cpassword 是「加密但不可保密」：算法是 AES-256，密钥由微软公开在协议文档里，任何能读到密文的人都能解密。而 SYSVOL 默认对所有已认证域用户可读——也就是说，域内任何一个账号都能拿到这份「加密」的密码。</p>
+<p>危险来自三个条件叠加：用 GPP 下发密码（历史遗留）、旧策略长期不清理、本地口令多年不轮换。前两个让密码可读可解，第三个让解出来的密码到今天仍然有效。</p>
+<p>LAPS 覆盖率不足放大了影响：只要还有大量终端共用同一个本地管理员口令，一条 GPP 残留就等于全公司终端的管理员权限。这也是为什么「上了 LAPS」不等于「问题解决」，覆盖率和旧策略清理同样重要。</p>
+<h2 id="预防措施"><a href="#%e9%a2%84%e9%98%b2%e6%8e%aa%e6%96%bd" class="header-anchor"></a>预防措施
+</h2><ul>
+<li><strong>SYSVOL 定期扫描</strong>：把 <code>cpassword</code> 关键词扫描纳入季度安全巡检，发现即工单，不等渗透测试来提醒。</li>
+<li><strong>禁止 GPP 存密码</strong>：组策略评审清单里明确禁止用首选项下发任何密码类凭据；MS14-025 之后本来就不该再新建。</li>
+<li><strong>LAPS 全覆盖</strong>：本地管理员口令一律由 LAPS 随机化管理，覆盖率纳入月度指标，100% 才算完成。</li>
+<li><strong>凭据轮换周期</strong>：本地管理员、服务账号、计划任务凭据设定轮换周期，历史口令一律作废。</li>
+<li><strong>策略生命周期管理</strong>：GPO 下线要走「删链接、删策略、清 SYSVOL、确认客户端回滚」四步，不能只停用。</li>
+<li><strong>演练与日志</strong>：保留红队/渗透视角检查，同时把本地管理员登录事件接入监控，异常登录能及时告警。</li>
+</ul>
+<h2 id="总结"><a href="#%e6%80%bb%e7%bb%93" class="header-anchor"></a>总结
+</h2><p>「加密了」不等于「保密了」。GPP 的 cpassword 密钥是公开的，而 SYSVOL 是全域可读的，两者一组合，密码等于写在共享目录里。</p>
+<p>老策略不会自己消失，覆盖不全的新方案也补不上旧窟窿。清理残留、全员轮换、LAPS 全覆盖，三件事一起做，才算真正把这个洞堵上。</p>
+<h2 id="延伸阅读"><a href="#%e5%bb%b6%e4%bc%b8%e9%98%85%e8%af%bb" class="header-anchor"></a>延伸阅读
+</h2><ul>
+<li><a class="link" href="/posts/903f5f9d/" >LAPS 密码未更新：策略应用与事件日志排查</a></li>
+<li><a class="link" href="/posts/6ed2cf28/" >模板允许自填 SAN：域用户可冒充管理员</a></li>
+<li><a class="link" href="/posts/3c75e975/" >域控 GPO 推送失败，终端安全基线为何不生效？</a></li>
+</ul>
+
+</section>
+
+
+    <footer class="article-meta article-footer">
+    
+    <section class="article-tags">
+        
+            <a href="/tags/gpp/">GPP</a>
+        
+            <a href="/tags/cpassword/">Cpassword</a>
+        
+            <a href="/tags/%E7%BB%84%E7%AD%96%E7%95%A5%E9%A6%96%E9%80%89%E9%A1%B9/">组策略首选项</a>
+        
+            <a href="/tags/ms14-025/">MS14-025</a>
+        
+            <a href="/tags/laps/">LAPS</a>
+        
+    </section>
+
+
+    </footer>
+
+
+    
+</article>
+
+    
+
+    
+
+
+
+
+<aside>
+    <h2 class="section-title">相关文章</h2>
+    <div class="subsection-list">
+        <div class="article-list--tile">
+            
+                
+<article class="">
+    <a href="/posts/35f60bf7/">
+        
+
+        <div class="article-details">
+            <h2 class="article-title">域内横向移动尝试：检测与阻断</h2>
+        </div>
+    </a>
+</article>
+            
+                
+<article class="">
+    <a href="/posts/903f5f9d/">
+        
+
+        <div class="article-details">
+            <h2 class="article-title">LAPS 密码未更新：策略应用与事件日志排查</h2>
+        </div>
+    </a>
+</article>
+            
+        </div>
+    </div>
+</aside>
+
+
+     
+    
+        
+
+        <div class="disqus-container">
+    
+</div>
+
+<style>
+    .disqus-container {
+        background-color: var(--card-background);
+        border-radius: var(--card-border-radius);
+        box-shadow: var(--shadow-l1);
+        padding: var(--card-padding);
+    }
+</style>
+
+<script>
+    window.addEventListener('onColorSchemeChange', (e) => {
+        if (typeof DISQUS == 'object') {
+            DISQUS.reset({
+                reload: true
+            });
+        }
+    })
+</script>
+
+    
+
+    <footer class="site-footer">
+    <section class="copyright">
+        &copy; 
+        
+            2020 - 
+        
+        2026 Zero Day Notes
+    </section>
+    
+    <section class="powerby">
+        使用 <a href="https://gohugo.io/" target="_blank" rel="noopener">Hugo</a> 构建 <br />
+        主题 <b><a href="https://github.com/CaiJimmy/hugo-theme-stack" target="_blank" rel="noopener" data-version="4.0.3">Stack</a></b> 由 <a href="https://jimmycai.com" target="_blank" rel="noopener">Jimmy</a> 设计
+    </section>
+</footer>
+
+
+    
+
+
+
+<script type="module">
+    import gallery from '\/ts\/gallery.js';
+
+    const articleContent = document.querySelector('.article-content');
+    const shouldLoad = articleContent && (articleContent.querySelectorAll('figure').length > 0 || articleContent.querySelectorAll('img.gallery-image').length > 0);
+    
+    if (shouldLoad) {
+        gallery(articleContent);
+
+        const PhotoSwipeLightbox = (await import("https:\/\/cdn.jsdelivr.net\/npm\/photoswipe@5.4.4\/dist\/photoswipe-lightbox.esm.min.js")).default;
+        const styleHref = "https:\/\/cdn.jsdelivr.net\/npm\/photoswipe@5.4.4\/dist\/photoswipe.css";
+
+        const styleTag = document.createElement('link');
+        styleTag.rel = 'stylesheet';
+        styleTag.href = styleHref;
+        document.head.appendChild(styleTag);
+
+        const lightbox = new PhotoSwipeLightbox({
+            gallerySelector: '.article-content',
+            childSelector: 'figure a.image-link',
+            pswpModule: () => import("https:\/\/cdn.jsdelivr.net\/npm\/photoswipe@5.4.4\/dist\/photoswipe.esm.min.js")
+        });
+        lightbox.init();
+    }
+</script>
+
+    
+
+            </main>
+        </div>
+        
+<script type="text/javascript" src="/ts/main.f856840516f7c2ad1769a8f5937e3d08d6cb386e2cd2dd025ae696e0ff207958.js" defer></script>
+
+
+    </body>
+</html>
